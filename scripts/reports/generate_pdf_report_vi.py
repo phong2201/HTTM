@@ -763,6 +763,11 @@ def build_report_story():
 
     story.append(PageTracker('sec4_2'))
     story.append(Paragraph("4.2  Từ Điển Dữ Liệu Quan Hệ 23 Thuộc Tính & Lược Đồ CSDL 3NF", h2_style))
+    story.append(Paragraph("Lược đồ cơ sở dữ liệu quan hệ gồm 10 bảng chuẩn hóa Bậc 3 (3NF), phân chia rành mạch thành 3 phân hệ: Định danh & Phân quyền, Danh mục & Giao dịch Thương mại, và Bảng Gợi ý Huấn luyện Mô hình AI:", body_style))
+    story.append(Spacer(1, 4))
+    story.append(create_image_flowable("excalidraw_05_erd_database_schema_vi.png", max_w=6.2*inch, max_h=3.5*inch))
+    story.append(create_caption("Hình 4.2: Sơ Đồ Thực Thể Quan Hệ Cơ Sở Dữ Liệu (ERD 3NF) Chuẩn Hóa 10 Bảng (Bản Tiếng Việt Excalidraw)", styles))
+    story.append(Spacer(1, 6))
 
     dict_data_vi = [
         [Paragraph("Tên Bảng", table_cell_header), Paragraph("Tên Thuộc Tính", table_cell_header), Paragraph("Kiểu Dữ Liệu", table_cell_header), Paragraph("Ràng Buộc", table_cell_header), Paragraph("Ý Nghĩa Nghiệp Vụ Chuyên Môn", table_cell_header)],

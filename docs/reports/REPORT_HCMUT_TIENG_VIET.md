@@ -195,8 +195,13 @@ Hệ thống HUB được cấu trúc theo 4 tầng độc lập, đảm bảo t
 ![Hình 4.1: Kiến trúc Phân tầng Module 4 Lớp của Hệ thống HUB](docs/report_assets/excalidraw_01_architecture_4tier_vi.png)
 *Hình 4.1: Kiến trúc Phân tầng Module 4 Lớp của Hệ thống HUB (Thiết kế chuẩn Excalidraw)*
 
-### 4.2 Từ Điển Dữ Liệu Quan Hệ (Relational Data Dictionary)
-Cơ sở dữ liệu được chuẩn hóa theo dạng chuẩn 3NF với 23 thuộc tính cốt lõi:
+### 4.2 Lược Đồ CSDL Thực Thể Quan Hệ (ERD 3NF) & Từ Điển Dữ Liệu
+Cơ sở dữ liệu được chuẩn hóa theo chuẩn 3NF gồm 10 bảng phân tách thành 3 phân hệ độc lập:
+
+![Hình 4.2: Sơ đồ Thực thể Quan hệ Cơ sở Dữ liệu (ERD 3NF)](docs/report_assets/excalidraw_05_erd_database_schema_vi.png)
+*Hình 4.2: Sơ đồ Thực thể Quan hệ Cơ sở Dữ liệu (ERD 3NF Chuẩn hóa 10 Bảng - Thiết kế Excalidraw)*
+
+Từ điển dữ liệu quan hệ với các thuộc tính cốt lõi:
 | Tên Bảng | Tên Cột | Kiểu Dữ Liệu | Ràng Buộc | Ý Nghĩa Chuyên Môn Nghiệp Vụ |
 | :--- | :--- | :--- | :--- | :--- |
 | `users` | `id` | VARCHAR(36) | PK | Mã định danh duy nhất của người dùng (UUID). |

@@ -199,6 +199,16 @@ flowchart TB
     Pipe -->|"Xuất recommendations.csv, metrics, EDA charts"| FS
 ```
 
+### 3.4. Sơ đồ Thực thể Quan hệ CSDL (Entity-Relationship Diagram — ERD 3NF)
+
+Lược đồ cơ sở dữ liệu quan hệ gồm 10 bảng chuẩn hóa Bậc 3 (3NF), phân chia rành mạch thành 3 miền chức năng:
+
+![Sơ đồ Thực thể Quan hệ CSDL (ERD 3NF)](docs/report_assets/excalidraw_05_erd_database_schema_vi.png)
+
+1. **Phân hệ Định danh & Phân quyền (Blue):** `users`, `roles`, `user_customer_link` (ánh xạ tài khoản web với mã hash 64-char hex của Kaggle H&M).
+2. **Phân hệ Danh mục & Giao dịch E-Commerce (Green):** `products`, `orders`, `order_items`, `cart_items`, `feedbacks`.
+3. **Phân hệ Mô hình Học máy & Bảng Gợi ý (Purple):** `model_versions` (lưu trữ audit run_id, MAP@12), `user_recommendations` (kết quả suy luận Top-50 offline batch).
+
 ---
 
 ## 4. Nguồn Dữ liệu, Phân tích Khám phá (EDA) & Tiền xử lý

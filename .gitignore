@@ -237,3 +237,7 @@ data_scientist/images/hm/
 
 # Danh sách dòng do scripts/seed_demo_activity.py tạo (theo từng DB)
 backend/scripts/.demo_seed.json
+
+# Archive / zip backups
+*.zip
+

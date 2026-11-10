@@ -80,3 +80,4 @@ In implicit feedback recommender tasks, observed interactions constitute strictl
     \mathcal{T}_u = \big\{(u, i, 1) \mid i \in Y_u \cap C_u\big\} \;\cup\; \big\{(u, j, 0) \mid j \sim \text{Uniform}(C_u \setminus Y_u), \; |\mathcal{T}_u^{-}| = \min(|C_u \setminus Y_u|, 5 \cdot |\mathcal{T}_u^{+}|)\big\}
 \end{equation}
 This strategy yields a well-calibrated training dataset of exactly \textbf{390,166 verified instances}, preserving class boundary separability while enabling bounded memory consumption during Random Forest training.
+

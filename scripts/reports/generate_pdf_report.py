@@ -885,28 +885,10 @@ def build_story(page_dict=None):
     story.append(create_caption("Figure 3.1: Sequence Interaction Diagram for UC-02 Real-Time Session Re-Ranking (Excalidraw Flow)", styles))
     story.append(Spacer(1, 10))
 
-    seq2_text = """
-Data Scientist         FastAPI Router         Worker Thread          Kaggle Kernel
-      |                      |                      |                      |
-      |-- PUT config ------->|                      |                      |
-      |-- POST trigger ----->|                      |                      |
-      |                      |-- Acquire lock       |                      |
-      |                      |-- Spawn worker ----->|                      |
-      |<- 202 Accepted ------|                      |                      |
-      |                      |                      |-- Push kernel ------>|
-      |                      |                      |   hub_pipeline.py    |
-      |-- GET status (poll)->|                      |<-- Status: Step 1-5 -|
-      |<- Progress: 33% -----|                      |                      |
-      |-- GET status (poll)->|                      |<-- Output files -----|
-      |                      |                      |    summary.json      |
-      |                      |                      |    recs.csv          |
-      |                      |                      |-- Baseline check     |
-      |                      |                      |-- Write DB Table --->|
-      |-- GET status ------->|                      |   user_recommendations
-      |<- Status: 'done' ----|                      |                      |
-    """
-    story.append(Preformatted(seq2_text.strip(), code_style))
-    story.append(create_caption("Figure 3.2: Sequence Diagram for UC-05 Background Model Retraining Pipeline", styles))
+    story.append(Spacer(1, 4))
+    story.append(create_image_flowable("excalidraw_06_model_retraining_sequence.png", max_w=6.2*inch, max_h=3.4*inch))
+    story.append(create_caption("Figure 3.2: Sequence Diagram for UC-05 Background Model Retraining Pipeline (Excalidraw Blueprint)", styles))
+    story.append(Spacer(1, 6))
 
     story.append(PageBreak())
 
@@ -936,41 +918,10 @@ Data Scientist         FastAPI Router         Worker Thread          Kaggle Kern
         body_style
     ))
 
-    erd_text = """
-+-------------------+       +-------------------+       +-------------------+
-|       users       |       |      orders       |       |    order_items    |
-+-------------------+       +-------------------+       +-------------------+
-| id (PK, UUID)     |<----->| id (PK, UUID)     |<----->| id (PK, INT)      |
-| username (STR)    |       | user_id (FK)      |       | order_id (FK)     |
-| email (STR)       |       | total_amount (FLT)|       | product_id (FK)   |
-| password_hash(STR)|       | status (INT)      |       | quantity (INT)    |
-| role_id (INT)     |       | created_at (DATE) |       | unit_price (FLT)  |
-+-------------------+       +-------------------+       +-------------------+
-        ^                           ^
-        |                           |
-+-------------------+       +-------------------+       +-------------------+
-|user_customer_link |       |     feedbacks     |       |    cart_items     |
-+-------------------+       +-------------------+       +-------------------+
-| user_id (PK, FK)  |       | id (PK, UUID)     |       | id (PK, INT)      |
-| customer_id (HEX) |       | user_id (FK)      |       | user_id (FK)      |
-| created_at (DATE) |       | product_id (FK)   |       | product_id (FK)   |
-+-------------------+       | rank (1-5 STARS)  |       | quantity (INT)    |
-                            +-------------------+       +-------------------+
-        ^
-        |
-+-------------------+       +-------------------+       +-------------------+
-|user_recommendation|       |  model_versions   |       |     products      |
-+-------------------+       +-------------------+       +-------------------+
-| id (PK, INT)      |       | id (PK, INT)      |       | id (PK, UUID)     |
-| user_id (FK)      |<----->| version_name (STR)|       | article_id (STR)  |
-| product_id (FK)   |       | run_id (STR)      |       | prod_name (STR)   |
-| score (FLOAT)     |       | map12 (FLOAT)     |       | product_group(STR)|
-| rank (1-50)       |       | is_active (BOOL)  |       | price (FLOAT)     |
-| version_id (FK)   |       +-------------------+       | image_url (STR)   |
-+-------------------+                                   +-------------------+
-    """
-    story.append(Preformatted(erd_text.strip(), code_style))
-    story.append(create_caption("Figure 4.2: Relational Database Entity-Relationship Diagram (ERD)", styles))
+    story.append(Spacer(1, 4))
+    story.append(create_image_flowable("excalidraw_05_erd_database_schema.png", max_w=6.2*inch, max_h=3.5*inch))
+    story.append(create_caption("Figure 4.2: Relational Database Entity-Relationship Diagram (3NF Normalized Architecture Blueprint)", styles))
+    story.append(Spacer(1, 6))
 
     story.append(Spacer(1, 10))
     story.append(Paragraph("4.2.1  Relational Database Data Dictionary", h3_style))
@@ -1192,25 +1143,10 @@ Data Scientist         FastAPI Router         Worker Thread          Kaggle Kern
         body_style
     ))
 
-    split_diag = """
-+-------------------------------------------------------------------------------------------------------+
-|                                    TEMPORAL ROLLING SPLIT TIMELINE                                    |
-|                                                                                                       |
-|  [ Feature Window: 8 Weeks ]--------->| [ Training Target Week: 3 Weeks ]                             |
-|  2020-06-24             2020-08-18    | 2020-08-19                2020-09-08                          |
-|                                       | (TRAINING LABELS)                                             |
-|                                       |                                                               |
-|  [ Feature Window: 8 Weeks ]------------------------->| [ Validation Target: 1 Wk ]                   |
-|  2020-07-15             2020-09-08                    | 2020-09-09           2020-09-15               |
-|                                                       | (VALIDATION LABELS)                           |
-|                                                       |                                               |
-|  [ Feature Window: 8 Weeks ]------------------------------------------>| [ Test Target: 1 Wk ]        |
-|  2020-07-22             2020-09-15                                     | 2020-09-16     2020-09-22    |
-|                                                                        | (HOLDOUT TEST LABELS)        |
-+-------------------------------------------------------------------------------------------------------+
-    """
-    story.append(Preformatted(split_diag.strip(), code_style))
-    story.append(create_caption("Figure 5.6: Temporal Split Architecture and Feature Rolling Windows", styles))
+    story.append(Spacer(1, 4))
+    story.append(create_image_flowable("excalidraw_07_temporal_split_architecture.png", max_w=6.2*inch, max_h=3.4*inch))
+    story.append(create_caption("Figure 5.6: Temporal Split Architecture and Feature Rolling Windows (Excalidraw Blueprint)", styles))
+    story.append(Spacer(1, 6))
 
     story.append(Paragraph(
         "For any target evaluation week starting at cutoff timestamp <i>T<sub>cutoff</sub></i>, feature extraction strictly filters transactions satisfying <i>t_dat < T<sub>cutoff</sub></i>. "

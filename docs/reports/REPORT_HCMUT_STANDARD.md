@@ -456,14 +456,19 @@ Authentication uses standard **JSON Web Tokens (JWT)**:
 - Decoupled thread pool executor (`threading.Thread`) for heavy CPU operations.
 
 ### 4.3.3 Persistence Tier (Relational Storage & Schema Design)
-Maintains seven relational tables:
+Maintains ten relational tables adhering strictly to Third Normal Form (3NF) without redundancy:
 - `users`: ID, username, email, hashed_password, role, active_status.
-- `products`: ID, name, price (VND), product_group, department, image_url.
+- `roles`: Role lookup reference table (Buyer, Data Scientist, Admin).
+- `products`: ID, article_id, product_code, name, price (VND), product_group, department, image_url.
 - `orders` & `order_items`: Order tracking, purchase histories, and status flows.
+- `cart_items`: Active in-session shopping basket entries.
 - `user_recommendations`: Pre-computed recommendations mapping `user_id` to lists of `product_id`.
-- `feedbacks`: Real-time rating events and clickstream feedback.
+- `feedbacks`: Real-time rating events and customer satisfaction reviews (1–5 stars).
 - `model_versions`: Audit records of every trained model version and its validation metrics.
 - `user_customer_link`: Bridge mapping application users to H&M Kaggle customer hex hashes.
+
+![Figure 4.2: Relational Database Entity-Relationship Diagram (ERD)](../report_assets/excalidraw_05_erd_database_schema.png)
+*Figure 4.2: Relational Database Entity-Relationship Diagram (3NF Normalized Architecture Blueprint)*
 
 ### 4.3.4 Model Artifact Tier (Versioned Pipeline Outputs)
 Every pipeline execution writes an immutable, self-contained directory under `data_scientist/runs/run_<timestamp>/`:
