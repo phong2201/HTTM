@@ -9,6 +9,7 @@ from models.cart_model import Cart
 from models.order_model import Order, OrderItem, OrderStatus
 from models.product_model import Product
 from schemas.order_schema import OrderCreate, OrderResponse
+from services import inventory_service
 
 router = APIRouter(prefix="/orders", tags=["Orders"])
 
@@ -43,6 +44,16 @@ async def create_order(
             unit_price=unit_price,
             subtotal=subtotal,
         ))
+
+    # Trừ kho khi đặt hàng; thiếu hàng ở bất kỳ món nào → hủy toàn bộ đơn, không trừ gì.
+    needed: dict[UUID, int] = {}
+    for oi in order_items:
+        needed[oi.product_id] = needed.get(oi.product_id, 0) + oi.quantity
+    for product_id, quantity in needed.items():
+        if not inventory_service.reserve(db, product_id, quantity):
+            db.rollback()
+            name = db.query(Product.prod_name).filter(Product.id == product_id).scalar() or str(product_id)
+            raise HTTPException(status_code=409, detail=f"Sản phẩm {name} không đủ số lượng trong kho")
 
     order = Order(
         user_id=current_user.id,
@@ -97,9 +108,22 @@ async def update_order_status(
     if not order:
         raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng")
     try:
-        order.status = OrderStatus(status_value)
+        new_status = OrderStatus(status_value)
     except ValueError:
         raise HTTPException(status_code=422, detail="Trạng thái đơn hàng không hợp lệ")
+
+    old_status = order.status
+    if new_status == OrderStatus.CANCELLED and old_status != OrderStatus.CANCELLED:
+        # Hủy đơn → hoàn hàng vào kho
+        for item in order.items:
+            inventory_service.release(db, item.product_id, item.quantity)
+    elif old_status == OrderStatus.CANCELLED and new_status != OrderStatus.CANCELLED:
+        # Mở lại đơn đã hủy → trừ kho lại, thiếu hàng thì không cho mở
+        for item in order.items:
+            if not inventory_service.reserve(db, item.product_id, item.quantity):
+                db.rollback()
+                raise HTTPException(status_code=409, detail="Không đủ hàng trong kho để mở lại đơn đã hủy")
+    order.status = new_status
     db.commit()
     db.refresh(order)
     return order

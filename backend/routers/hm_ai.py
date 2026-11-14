@@ -1,6 +1,6 @@
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -28,6 +28,7 @@ class TrainingConfigIn(BaseModel):
     n_estimators: Optional[int] = Field(None, ge=1, le=2000)
     max_depth: Optional[int] = Field(None, ge=1, le=100)
     min_samples_leaf: Optional[int] = Field(None, ge=1)
+    catalog_size: Optional[int] = Field(None, ge=100, le=105_542)
 
 
 class ResolveIn(BaseModel):
@@ -73,6 +74,14 @@ def model_metrics(_: User = Depends(require_data_scientist)):
 @router.get("/error-analysis")
 def error_analysis(_: User = Depends(require_data_scientist)):
     return pipeline.error_analysis()
+
+
+@router.get("/metrics/online")
+def online_metrics(days: int = Query(30, ge=1, le=365), db: Session = Depends(get_db),
+                   _: User = Depends(require_data_scientist)):
+    """Gợi ý trên đơn mua thật của web: bao nhiêu món đã mua từng được gợi ý cho chính người mua trước đó."""
+    from services import online_eval_service
+    return online_eval_service.online_metrics(db, days)
 
 
 @router.post("/recommendations/recompute")

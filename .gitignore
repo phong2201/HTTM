@@ -232,8 +232,15 @@ front-end/dist/
 
 # Dữ liệu H&M & kết quả pipeline (nặng, sinh lại được)
 data/
-data_scientist/runs/
 data_scientist/images/hm/
+# Kết quả pipeline: bỏ qua ảnh / CSV / zip, nhưng giữ các tệp số liệu nhỏ làm bằng chứng cho báo cáo
+data_scientist/runs/*
+!data_scientist/runs/runs.json
+!data_scientist/runs/run_*/
+data_scientist/runs/run_*/*
+!data_scientist/runs/run_*/summary.json
+!data_scientist/runs/run_*/error_analysis.json
+!data_scientist/runs/run_*/insights.json
 
 # Danh sách dòng do scripts/seed_demo_activity.py tạo (theo từng DB)
 backend/scripts/.demo_seed.json

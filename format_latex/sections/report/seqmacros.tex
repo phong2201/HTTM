@@ -1,0 +1,56 @@
+% Macro vẽ sơ đồ tuần tự (sequence diagram) bằng TikZ — dùng chung cho các use case.
+% \seqheads{Tên1,Tên2,...}{độ dài lifeline} ; \seqact{cột}{y1}{y2} thanh xử lý
+% \seqmsg{từ}{đến}{y}{nhãn} ; \seqret{từ}{đến}{y}{nhãn}
+% \seqnote{cột}{y}{nhãn}  : bước tự xử lý (mũi tên vòng), nhãn bên phải
+% \seqnoteL{cột}{y}{nhãn} : như trên, nhãn bên trái (dùng cho cột cuối)
+\usetikzlibrary{positioning}
+\tikzset{
+  seqbox/.style={draw=black!60,rounded corners=3pt,fill=gray!12,minimum width=2.9cm,minimum height=0.7cm,font=\footnotesize\bfseries,align=center},
+  seqmsgstyle/.style={-latex,black!80},
+  seqretstyle/.style={-latex,dashed,black!55},
+  seqlbl/.style={font=\scriptsize,fill=white,inner sep=1pt,text width=4.3cm,align=center},
+  seqnotelbl/.style={font=\scriptsize\itshape,fill=white,inner sep=1pt,text width=3.6cm},
+}
+\newcommand{\SeqX}{5.0}
+\newcommand{\seqheads}[2]{%
+  \foreach \nm [count=\i from 0] in {#1} {%
+    \node[seqbox] at (\i*\SeqX,0) {\nm};
+    \draw[black!30] (\i*\SeqX,-0.35) -- (\i*\SeqX,-#2);
+  }%
+}
+\newcommand{\seqact}[3]{\draw[black!55,fill=white] (#1*\SeqX-0.08,-#2) rectangle (#1*\SeqX+0.08,-#3);}
+\newcommand{\seqmsg}[4]{\draw[seqmsgstyle] (#1*\SeqX,-#3) -- node[seqlbl,above=1pt]{#4} (#2*\SeqX,-#3);}
+\newcommand{\seqret}[4]{\draw[seqretstyle] (#1*\SeqX,-#3) -- node[seqlbl,above=1pt]{#4} (#2*\SeqX,-#3);}
+\newcommand{\seqnote}[3]{%
+  \draw[seqmsgstyle] (#1*\SeqX+0.08,-#2) -- ++(0.55,0) -- ++(0,-0.45) -- ++(-0.55,0);
+  \node[seqnotelbl,anchor=west,align=left] at (#1*\SeqX+0.75,-#2-0.225) {#3};}
+\newcommand{\seqnoteL}[3]{%
+  \draw[seqmsgstyle] (#1*\SeqX-0.08,-#2) -- ++(-0.55,0) -- ++(0,-0.45) -- ++(0.55,0);
+  \node[seqnotelbl,anchor=east,align=right] at (#1*\SeqX-0.75,-#2-0.225) {#3};}
+
+% Actor hình người (UML) cho sơ đồ use case: \ucactor{tên node}{x}{y}{nhãn}
+% tạo coordinate <tên>-r (tay phải) và <tên>-l (tay trái) để nối đường.
+\newcommand{\ucactor}[4]{%
+  \draw[black!80,thick] (#2,#3+0.78) circle (0.2);
+  \draw[black!80,thick] (#2,#3+0.58) -- (#2,#3+0.02);
+  \draw[black!80,thick] (#2-0.34,#3+0.38) -- (#2+0.34,#3+0.38);
+  \draw[black!80,thick] (#2,#3+0.02) -- (#2-0.28,#3-0.45);
+  \draw[black!80,thick] (#2,#3+0.02) -- (#2+0.28,#3-0.45);
+  \node[font=\footnotesize\bfseries,align=center,anchor=north] at (#2,#3-0.55) {#4};
+  \coordinate (#1-r) at (#2+0.45,#3+0.38);
+  \coordinate (#1-l) at (#2-0.45,#3+0.38);}
+
+% Bảng mô tả use case theo mẫu, các dòng \ucrow{Nhãn}{Nội dung}; bảng được phép ngắt trang.
+% tabularx/xltabular bên trong \newenvironment phải dùng dạng \xltabular ... \endxltabular
+\newenvironment{usecasetable}{%
+  \par\smallskip\noindent\small\renewcommand{\arraystretch}{1.1}%
+  \xltabular{\textwidth}{|>{\bfseries}p{3.1cm}|X|}\hline}%
+  {\endxltabular\par\smallskip}
+\newcommand{\ucrow}[2]{#1 & #2 \\ \hline}
+% Danh sách bước gọn trong ô bảng (không có dòng trống đầu ô)
+\newcounter{ucstep}
+\newenvironment{ucsteps}{%
+  \begin{minipage}[t]{\linewidth}%
+  \begin{list}{\arabic{ucstep}.}{\usecounter{ucstep}\setlength{\topsep}{0pt}\setlength{\partopsep}{0pt}%
+    \setlength{\itemsep}{1pt}\setlength{\parsep}{0pt}\setlength{\leftmargin}{1.5em}\setlength{\labelwidth}{1.1em}\setlength{\labelsep}{0.4em}}}%
+  {\end{list}\vspace{2pt}\end{minipage}}

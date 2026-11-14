@@ -1,0 +1,195 @@
+\section{AI Training}
+
+\subsection{Model Selection}
+HUB uses a \textbf{Random Forest classifier} from scikit-learn \cite{pedregosa2011scikit} as the ranking stage. For every candidate pair it outputs a score --- the positive-class output of \texttt{predict\_proba} --- and the candidates of each customer are sorted by this score. Because negatives are subsampled during training, the score is used only for ranking, not as a calibrated probability. Random Forest was chosen for four practical reasons:
+\begin{itemize}
+    \item \textbf{Suited to heterogeneous tabular features.} The 32 features mix counts, recencies, prices, ranks, categorical codes, and binary flags. Trees handle such features and their interactions without scaling or manual feature crosses, and categorical codes can be used directly.
+    \item \textbf{Robust with little tuning.} Bagging and feature subsampling reduce overfitting, and the model works reasonably with default settings apart from depth and leaf size.
+    \item \textbf{Parallel CPU training.} Trees are independent, so training uses all CPU cores of the Kaggle kernel (\texttt{n\_jobs = -1}) without a GPU.
+    \item \textbf{Built-in feature importance.} The impurity-based importances give a global view of what drives the ranking, which is shown on the Error Analysis page.
+\end{itemize}
+
+\subsection{Hyperparameters}
+{\small\renewcommand{\arraystretch}{1.2}
+\begin{xltabular}{\textwidth}{|l|l|X|}
+\hline
+\rowcolor{gray!20} \textbf{Parameter} & \textbf{Value} & \textbf{Reason} \\ \hline
+\endfirsthead
+\hline
+\rowcolor{gray!20} \textbf{Parameter} & \textbf{Value} & \textbf{Reason} \\ \hline
+\endhead
+\texttt{n\_estimators} & 200 & Balances stability of the averaged score and training time \\ \hline
+\texttt{max\_depth} & 12 & Limits overfitting; configurable on the Training Schedule page \\ \hline
+\texttt{min\_samples\_leaf} & 5 & Avoids leaves that describe only a few pairs \\ \hline
+\texttt{max\_features} & \texttt{sqrt} (default) & $\lfloor\sqrt{32}\rfloor = 5$ features examined per split \\ \hline
+\texttt{criterion} / \texttt{bootstrap} & \texttt{gini} / \texttt{True} (defaults) & Standard Random Forest \\ \hline
+\texttt{random\_state} & 42 & Same data and configuration give the same model and metrics \\ \hline
+\texttt{n\_jobs} & $-1$ & Uses all CPU cores \\ \hline
+Negative ratio & 1:5 & Keeps positives visible without class weights (Section~\ref{sec:imbalance}) \\ \hline
+Candidates per customer & 100 & Upper bound of Stage-1 retrieval \\ \hline
+Feature window / label weeks & 16 weeks / 6 weeks & Recent behaviour only; more training rows \\ \hline
+Exported recommendations & 50 per customer & Allows the Top-$n$ shown on the web to be changed without retraining \\ \hline
+Catalogue size & 10,000 & Most-sold articles of the last week exported to the web catalogue, plus all recommended articles \\ \hline
+\caption{Random Forest and pipeline settings of the run used in this report.}\label{tab:hyperparameters}\\
+\end{xltabular}}
+
+\subsection{Training Process}
+
+\subsubsection{Step-by-Step Training Pipeline}
+The training sequence, implemented in \texttt{data\_scientist/hm\_pipeline/hub\_pipeline.py}, proceeds as follows (Figure~\ref{fig:ml_pipeline}):
+\begin{enumerate}
+    \item \textbf{Data loading and split} --- read the transaction dates, fix the test, validation, and six training label weeks, then read only the transactions from 16 weeks before the first label week onward (7,516,884 rows), together with \texttt{articles.csv} and \texttt{customers.csv}; draw the original-data EDA charts.
+    \item \textbf{Candidate generation} --- for each label week, build at most 100 candidates per buyer of that week with the five channels (Algorithm~\ref{algo:stage1_retrieval}).
+    \item \textbf{Feature construction and sampling} --- compute the 32 features from the history before each week, label the pairs, and keep all positives plus 5 negatives per positive (810,366 training rows from 35,200,197 candidates).
+    \item \textbf{Model training} --- fit the \texttt{RandomForestClassifier} with the settings of Table~\ref{tab:hyperparameters}.
+    \item \textbf{Evaluation} --- score the candidates of the validation and test weeks, compute MAP@12, Recall@12, Precision@12, NDCG@12, and candidate recall for the model and the two baselines, and compute the error analysis; mark the run \texttt{written} if the validation MAP@12 is at least that of the stronger baseline, otherwise \texttt{worse\_than\_baseline}.
+    \item \textbf{Export} --- build candidates for the 300 most active customers of the last 16 weeks and the customers linked to buyer accounts (with their web orders appended at the end of the data), keep the top 50 per customer, and write \texttt{recommendations.csv}, \texttt{catalog.csv}, images, \texttt{summary.json}, \texttt{error\_analysis.json}, and \texttt{insights.json}.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  st/.style={draw=blue!50,fill=blue!5,rounded corners=3pt,font=\scriptsize,align=center,text width=3.2cm,minimum height=1.5cm},
+  be/.style={draw=orange!70,fill=orange!8,rounded corners=3pt,font=\scriptsize,align=center,text width=3.2cm,minimum height=1.5cm},
+  arr/.style={-latex,black!60}]
+\node[font=\footnotesize\bfseries,text=blue!60!black] at (7.8,1.6) {On Kaggle (\texttt{hub\_pipeline.py}, config injected by the backend)};
+\node[st] (s1) at (0,0) {\textbf{1. Load and split}\\24 weeks read (7.5M tx); 6 label weeks, val, test};
+\node[st] (s2) at (5.2,0) {\textbf{2. Candidates}\\5 channels, $\le$100 per customer};
+\node[st] (s3) at (10.4,0) {\textbf{3. Features + sampling}\\32 features from 16 weeks before cutoff; 1:5 $\rightarrow$ 810,366 rows};
+\node[st] (s4) at (15.6,0) {\textbf{4. Random Forest}\\200 trees, depth 12, leaf 5; model not saved};
+\node[st] (s5) at (15.6,-2.4) {\textbf{5. Evaluate}\\MAP@12 val/test vs BL1, BL2; error analysis};
+\node[st] (s6) at (10.4,-2.4) {\textbf{6. Export}\\top-50 per customer, catalogue, images, \texttt{summary.json}};
+\node[be] (g) at (5.2,-2.4) {\textbf{Backend: safety gate}\\val MAP@12 $\ge$ max(BL1, BL2)?};
+\node[be] (i) at (0,-2.4) {\textbf{Backend: import}\\\texttt{products}, \texttt{user\_recommendations}, active version};
+\draw[arr] (s1) -- (s2); \draw[arr] (s2) -- (s3); \draw[arr] (s3) -- (s4); \draw[arr] (s4) -- (s5);
+\draw[arr] (s5) -- (s6); \draw[arr] (s6) -- node[font=\scriptsize,above]{download} (g);
+\draw[arr] (g) -- node[font=\scriptsize,above]{yes} (i);
+\draw[arr] (g.south) -- ++(0,-0.45) node[font=\scriptsize,below,align=center]{no: keep current, wait for\\\textit{Overwrite Anyway} / \textit{Keep Current}};
+\end{tikzpicture}}
+\caption{Training pipeline of \texttt{run\_20261114\_030759}: execution on Kaggle, safety gate, and import into the web application.}
+\label{fig:ml_pipeline}
+\end{figure}
+
+\subsubsection{On-Demand Retraining and Safety Gate}
+Data Scientists (and Admins) can trigger training at any time from the Training Schedule page, and a background scheduler triggers it every day at 02:00 by default. The backend returns immediately and runs the job in a background thread: it pushes the script to Kaggle, polls every 30 seconds, downloads the outputs, and imports them. Because the H\&M data and the random seed are fixed, retraining with the same configuration reproduces the same metrics (runs \texttt{run\_20261022\_091936}, \texttt{run\_20261022\_150442}, and \texttt{run\_20261106\_135131} have identical results); a retrain changes the recommendations of buyers through their new web orders.
+
+Before importing, the backend applies a \textbf{Model Degradation Safety Gate}:
+\begin{equation}
+    \Delta \operatorname{MAP} = \operatorname{MAP}@12_{\text{val}}(\mathcal{M}_{\text{new}}) - \max\big(\operatorname{MAP}@12_{\text{val}}(\text{BL1}),\, \operatorname{MAP}@12_{\text{val}}(\text{BL2})\big)
+\end{equation}
+If $\Delta \operatorname{MAP} \ge 0$, the run is imported automatically. Otherwise nothing is imported, the current recommendations stay in service, and the Training Schedule page asks the Data Scientist to choose \textit{Overwrite Anyway} or \textit{Keep Current}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{04_ds_training_schedule.png}
+    \caption{Training Schedule page with the configuration of \texttt{run\_20261114\_030759}. The screenshot was taken on a copy of the system in which the daily schedule was switched off so that no training could be triggered.}
+    \label{fig:ui_ds_schedule}
+\end{figure}
+
+\subsection{Explainability with Feature Importance and Error Analysis}
+\label{sec:explain}
+HUB explains the model globally rather than per recommendation. Table~\ref{tab:feature_importance} lists the eight most important features of the trained forest (mean decrease in impurity). The strongest signals are how recently the customer bought the same article, how well the article sold in the last week, and whether the customer bought other colours of the same product.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{|c|l|l|r|}
+\hline
+\rowcolor{gray!20} \textbf{Rank} & \textbf{Feature} & \textbf{Meaning} & \textbf{Importance} \\ \hline
+1 & \texttt{ca\_days\_since} & days since $u$ last bought $i$ & 0.197 \\ \hline
+2 & \texttt{a\_cnt\_1w} & sales of $i$ in the last week & 0.124 \\ \hline
+3 & \texttt{c\_code\_cnt} & purchases of $i$'s product code by $u$ & 0.093 \\ \hline
+4 & \texttt{src\_samecode} & proposed by the same-code channel & 0.063 \\ \hline
+5 & \texttt{ca\_cnt} & times $u$ bought $i$ & 0.057 \\ \hline
+6 & \texttt{c\_days\_since\_last} & days since $u$'s last purchase & 0.055 \\ \hline
+7 & \texttt{a\_days\_since\_first} & days since $i$'s first sale in the window & 0.047 \\ \hline
+8 & \texttt{src\_repurchase} & proposed by the repurchase channel & 0.040 \\ \hline
+\end{tabular}
+\caption{Top-8 feature importances of \texttt{run\_20261114\_030759}.}
+\label{tab:feature_importance}
+\end{table}
+
+The Error Analysis page complements this with metrics by customer group (Table~\ref{tab:sliced_error_matrix}) and by product group. On the validation week, \textit{Garment Lower body} has the highest recall (8.03\%), while \textit{Accessories} has the lowest among the large groups (0.88\%).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{03_ds_error_analysis.png}
+    \caption{Error Analysis page.}
+    \label{fig:ui_ds_errors}
+\end{figure}
+
+\subsection{Evaluation Metrics}
+The model is evaluated with the official competition metric, \textbf{MAP@12}, on the validation week (9--15 September 2020) and the held-out test week (16--22 September 2020), over the customers who bought something in that week (72,019 on the validation week):
+\begin{equation}
+    \operatorname{MAP}@12 = \frac{1}{|U|} \sum_{u \in U} \frac{1}{\min(12, |Y_u|)} \sum_{k=1}^{12} P_u(k) \cdot \mathbb{I}(r_k \in Y_u), \qquad P_u(k) = \frac{1}{k}\sum_{j=1}^{k} \mathbb{I}(r_j \in Y_u)
+\end{equation}
+where $Y_u$ is the set of articles $u$ bought in the week and $r_k$ the article at rank $k$. Secondary metrics are \textbf{Recall@12} ($|\text{hits}| / |Y_u|$), \textbf{Precision@12} ($|\text{hits}| / 12$), \textbf{NDCG@12} (position-discounted gain with binary relevance), and \textbf{candidate recall} (share of purchases among the candidates). Two baselines are evaluated in the same way: \textbf{BL1} recommends the 12 best-selling articles of the last week to everyone, and \textbf{BL2} recommends each customer's most recently bought articles, filled up with BL1.
+
+\begin{table}[H]
+\centering
+\setstretch{1.2}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|l|c|c|c|c|c|r|}
+\hline
+\rowcolor{gray!20} \textbf{Model} & \textbf{Week} & \textbf{MAP@12} & \textbf{NDCG@12} & \textbf{Recall@12} & \textbf{Prec@12} & \textbf{Gain in MAP@12} \\ \hline
+BL1: weekly bestsellers & Val & 0.00660 & 0.01260 & 0.02091 & 0.00493 & --- \\
+ & Test & 0.00875 & 0.01576 & 0.02550 & 0.00591 & --- \\ \hline
+BL2: recent repurchase & Val & 0.02477 & 0.03515 & 0.04766 & 0.00926 & +275.1\% vs BL1 \\
+ & Test & 0.02545 & 0.03632 & 0.05097 & 0.00966 & +190.9\% vs BL1 \\ \hline
+\textbf{HUB Random Forest} & Val & \textbf{0.03106} & \textbf{0.04556} & \textbf{0.06400} & \textbf{0.01271} & \textbf{+370.3\% vs BL1; +25.4\% vs BL2} \\
+ & Test & \textbf{0.03193} & \textbf{0.04702} & \textbf{0.06741} & \textbf{0.01323} & \textbf{+265.0\% vs BL1; +25.5\% vs BL2} \\ \hline
+\end{tabular}}
+\caption{Offline evaluation of \texttt{run\_20261114\_030759}. The session re-ranking layer is not included, because it uses web interactions that do not exist in the H\&M data.}
+\label{tab:benchmark_results}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{|l|c|r|c|c|}
+\hline
+\rowcolor{gray!20} \textbf{Customer group} & \textbf{Transactions in 16-week history} & \textbf{Customers} & \textbf{MAP@12} & \textbf{Recall@12} \\ \hline
+Cold start & 0 & 15,967 & 0.00942 & 0.02679 \\ \hline
+Occasional & 1--2 & 6,586 & 0.04145 & 0.07062 \\ \hline
+Regular & 3--10 & 22,556 & 0.03655 & 0.07371 \\ \hline
+Active & $> 10$ & 26,910 & 0.03676 & 0.07632 \\ \hline
+\end{tabular}
+\caption{MAP@12 by customer group on the validation week.}
+\label{tab:sliced_error_matrix}
+\end{table}
+Cold-start customers (22.2\% of the validation customers) reach only MAP@12 = 0.00942, because the repurchase, same-code, and co-purchase channels produce no candidates without history; they rely on the bestseller channels and, on the website, on session re-ranking.
+
+\textbf{Online evaluation on web orders.} Besides the offline metrics, the Model Metrics page reports, over the last 30 days, the share of purchased items that had been returned to the same buyer by \texttt{/predict} within the 7 days before the order (item hit rate), the share of orders containing such an item, the share of recommended buyer--article pairs that were later bought, and the number of buyers and impressions. These numbers depend on real web traffic. At the time of writing, impression logging had been running since 13 November 2026 (UTC) and had recorded 22 impressions for 1 buyer, while the 4 web orders (8 items) of the last 30 days had all been placed before logging started. No purchase can therefore be attributed to a logged recommendation yet, and the online metrics are reported as not yet available rather than as zero.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{02_ds_model_metrics.png}
+    \caption{Model Metrics page.}
+    \label{fig:ui_ds_model}
+\end{figure}
+
+\subsection{Model Version Lifecycle}
+Every imported run becomes a row in \texttt{model\_versions} whose tag is the run id; exactly one version is active, and \texttt{/predict} reads only the recommendations of the active version. The run history is kept in \texttt{runs.json} and shown on the Model Metrics page. Table~\ref{tab:run_history} lists the full-data and sample runs recorded for this project. MAP@12 rose as more training data was used, but the table is not an ablation: the last run changed the history window (8 $\rightarrow$ 16 weeks) and the number of label weeks (3 $\rightarrow$ 6) at the same time, so the effect of each change cannot be separated, and the difference between \texttt{run\_20261022\_085122} and \texttt{run\_20261022\_090401} comes from changes in candidate generation between the two runs rather than from the configuration shown.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|l|c|c|c|r|c|c|}
+\hline
+\rowcolor{gray!20} \textbf{Run} & \textbf{Subset} & \textbf{History weeks} & \textbf{Label weeks} & \textbf{Training rows} & \textbf{MAP@12 val} & \textbf{MAP@12 test} \\ \hline
+\texttt{run\_20261022\_022914} & sample 10\% & 4 & 1 & 7,386 & 0.02770 & 0.02904 \\ \hline
+\texttt{run\_20261022\_085122} & full & 8 & 1 & 89,886 & 0.02961 & 0.03031 \\ \hline
+\texttt{run\_20261022\_090401} & full & 8 & 1 & 136,458 & 0.02987 & 0.03098 \\ \hline
+\texttt{run\_20261022\_091936} & full & 8 & 3 & 398,166 & 0.03014 & 0.03104 \\ \hline
+\textbf{\texttt{run\_20261114\_030759}} & full & 16 & 6 & 810,366 & \textbf{0.03106} & \textbf{0.03193} \\ \hline
+\end{tabular}}
+\caption{Recorded training runs (the later runs with the configuration of \texttt{run\_20261022\_091936} reproduced its results exactly).}
+\label{tab:run_history}
+\end{table}
+
+The number of recommendations shown per buyer can be changed afterwards (\textit{Adjust Top-$n$}, up to the 50 exported per customer) without retraining: the backend rewrites \texttt{user\_recommendations} of the active version from its \texttt{recommendations.csv}.

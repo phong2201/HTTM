@@ -103,21 +103,31 @@ graphical_appearance_name, index_group_name, detail_desc), `customers.csv` (cust
 
 | Lần chạy | Dòng train | MAP@12 val | MAP@12 test |
 |---|---|---|---|
-| BL1 · top-12 bán chạy | — | 0.0066 | — |
-| BL2 · mua lại gần nhất | — | 0.0250 | — |
-| RF · lấy mẫu 10% khách | 7.386 | 0.0277 | — |
+| BL1 · top-12 bán chạy (lịch sử 16 tuần) | — | 0.0066 | 0.0088 |
+| BL2 · mua lại gần nhất (lịch sử 16 tuần) | — | 0.0248 | 0.0255 |
+| RF · lấy mẫu 10% khách | 7.386 | 0.0277 | 0.0290 |
 | RF · toàn bộ khách | 89.886 | 0.0296 | 0.0303 |
 | RF · mở rộng ứng viên | 136.458 | 0.0299 | 0.0310 |
-| **RF · 3 tuần nhãn** | **398.166** | **0.0301** | **0.0310** |
+| RF · 8 tuần lịch sử, 3 tuần nhãn | 398.166 | 0.0301 | 0.0310 |
+| **RF · 16 tuần lịch sử, 6 tuần nhãn** (`run_20261114_030759`, đang dùng) | **810.366** | **0.0311** | **0.0319** |
 
-Random Forest cao hơn baseline mạnh nhất ~20%. Phân tích lỗi (màn **Phân tích lỗi**): recall ứng viên 9,4% là giới hạn trên của ranker;
-khách cold start (38%) chỉ đạt MAP@12 ≈ 0.008 so với ≈ 0.044 của khách có lịch sử; nhóm Accessories gợi ý kém nhất.
+Run đang dùng cao hơn baseline mạnh nhất (BL2) 25,4% (val) và 25,5% (test). Phân tích lỗi (màn **Phân tích lỗi**): recall ứng viên 9,4% là giới hạn trên của ranker;
+khách cold start (22,2% khách tuần val với cửa sổ 16 tuần) chỉ đạt MAP@12 ≈ 0.009 so với 0.037–0.041 của khách có lịch sử; nhóm Accessories gợi ý kém nhất.
+Run cuối đổi cùng lúc số tuần lịch sử và số tuần nhãn, nên bảng không tách được tác động riêng của từng thay đổi.
+
+**Tệp kết quả thực nghiệm:** mỗi run nằm ở `data_scientist/runs/<run_id>/`. Git chỉ theo dõi các tệp số liệu nhỏ
+(`summary.json`, `error_analysis.json`, `insights.json`, `runs.json`); `recommendations.csv`, `catalog.csv`, ảnh và biểu đồ được sinh lại
+bằng cách chạy pipeline (màn **Lịch chạy** → Train AI) hoặc tải output của kernel Kaggle `hub-rf-pipeline`.
+Thống kê mô tả toàn bộ dataset dùng trong báo cáo: `data_scientist/dataset_stats/` (script + kết quả).
 
 ## 5. Kiểm thử
 
-`npm test` — 27 kiểm thử (`backend/tests/`), chạy trên DB tạm:
-xác thực & phân quyền theo role, kiểm tra đầu vào (thiếu trường, số lượng ≤ 0, id sai định dạng, cấu hình ngoài miền, sản phẩm ngừng bán),
-luồng đặt hàng & tính tiền, gợi ý theo hành vi, doanh số loại đơn hủy; công thức MAP/NDCG, chia theo thời gian, chống rò rỉ, lấy mẫu cố định.
+`npm test` — 34 kiểm thử (`backend/tests/`), chạy trên DB tạm:
+xác thực & phân quyền theo role (kể cả `/predict` và đánh giá chỉ cho chính chủ), kiểm tra đầu vào (thiếu trường, số lượng ≤ 0, id sai định dạng, cấu hình ngoài miền, sản phẩm ngừng bán),
+luồng đặt hàng & tính tiền, tồn kho (trừ khi đặt, hoàn khi hủy, không vượt tồn kho), doanh số loại đơn hủy, nạp catalog giữ chỉnh sửa của Admin,
+gợi ý theo hành vi, đánh giá trên đơn web; công thức MAP/NDCG, chia theo thời gian, chống rò rỉ, lấy mẫu cố định.
+
+Đo độ trễ `/predict` (trên bản sao DB, không đụng dữ liệu thật): `python scripts/bench/bench_predict.py`.
 
 ## 6. Giới hạn
 

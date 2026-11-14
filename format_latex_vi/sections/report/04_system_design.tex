@@ -1,0 +1,219 @@
+\section{Thiết kế hệ thống}
+
+\subsection{Mục đích của hệ thống}
+HUB là một cửa hàng thời trang trên web có tích hợp hệ thống gợi ý. Vấn đề hệ thống giải quyết là khách hàng không thể duyệt hết hàng chục nghìn sản phẩm, trong khi hiển thị cho mọi người cùng một danh sách phổ biến thì bỏ qua sở thích riêng. HUB học từ lịch sử mua hàng thật xem mỗi khách có khả năng mua sản phẩm nào tiếp theo, hiển thị chúng trên trang chủ và tiếp tục điều chỉnh danh sách trong lúc khách duyệt web.
+
+Hệ thống được thiết kế cho ba loại người dùng, mỗi loại tương ứng một vai trò:
+\begin{itemize}
+    \item \textbf{Người mua}, mua sắm trên website và nhận gợi ý cá nhân hóa.
+    \item \textbf{Quản trị viên}, quản lý người dùng, sản phẩm, đơn hàng và theo dõi doanh số.
+    \item \textbf{Nhà khoa học dữ liệu}, phân tích dữ liệu, đánh giá và huấn luyện lại mô hình, quyết định khi nào mô hình mới được thay thế mô hình hiện tại.
+\end{itemize}
+
+\subsection{Xác thực và phân quyền theo vai trò}
+Mọi trang trừ đăng nhập và đăng ký đều yêu cầu xác thực. Backend dùng JSON Web Token (JWT) ký bằng HS256 và băm mật khẩu bằng bcrypt, hiện thực bằng \texttt{python-jose} và \texttt{passlib[bcrypt]}.
+
+\subsubsection{Luồng xác thực}
+\begin{enumerate}
+    \item Người dùng chọn thẻ vai trò, nhập tên đăng nhập và mật khẩu ở trang Đăng nhập.
+    \item Backend kiểm tra mật khẩu với chuỗi băm bcrypt đã lưu và, nếu đúng, trả JWT đã ký với chủ thể là mã người dùng, hết hạn sau 7 ngày.
+    \item Frontend lưu token trong \texttt{localStorage["access\_token"]} và gửi kèm header \texttt{Authorization: Bearer <token>} ở mọi yêu cầu API.
+    \item Frontend tải hồ sơ bằng \texttt{GET /users/me} và chỉ cho vào nếu vai trò của tài khoản trùng với thẻ đã chọn.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{00_login_page.png}
+    \caption{Trang đăng nhập với bộ chọn vai trò.}
+    \label{fig:ui_login}
+\end{figure}
+
+\subsubsection{Phân cấp vai trò}
+Hệ thống có ba vai trò. Các tài khoản demo dưới đây được liệt kê trong README của dự án.
+{\small\renewcommand{\arraystretch}{1.2}
+\begin{xltabular}{\textwidth}{|l|c|l|X|}
+\hline
+\rowcolor{gray!20} \textbf{Vai trò} & \textbf{Mã} & \textbf{Tài khoản demo} & \textbf{Quyền} \\ \hline
+\endfirsthead
+\hline
+\rowcolor{gray!20} \textbf{Vai trò} & \textbf{Mã} & \textbf{Tài khoản demo} & \textbf{Quyền} \\ \hline
+\endhead
+Người mua & 2 & \texttt{buyer\_demo} / \texttt{123456} & Danh mục, chi tiết sản phẩm, đánh giá, yêu thích, giỏ hàng, thanh toán, đơn của mình, gợi ý \\ \hline
+Quản trị viên & 3 & \texttt{kuroisme} / \texttt{123456} & Quản lý người dùng và vai trò, sản phẩm, mọi đơn hàng và trạng thái, bảng doanh số; được gọi cả điểm cuối của nhà khoa học dữ liệu \\ \hline
+Nhà khoa học dữ liệu & 4 & \texttt{ds\_demo} / \texttt{123456} & EDA, độ đo mô hình, phân tích lỗi, đánh giá trên web, cấu hình và kích hoạt huấn luyện, quyết định ở cổng an toàn \\ \hline
+\caption{Vai trò và quyền trong HUB.}\label{tab:roles}\\
+\end{xltabular}}
+
+Ở frontend, thành phần \texttt{RequireRole} chuyển người dùng chưa đăng nhập về \texttt{/login} và hiển thị thông báo ``không có quyền'' khi vai trò hiện tại không được phép vào route. Ở backend, các hàm \texttt{Depends()} của FastAPI áp dụng cùng quy tắc: \texttt{get\_current\_user} kiểm tra JWT và tải người dùng, \texttt{require\_admin} trả HTTP 403 nếu không phải quản trị viên, \texttt{require\_data\_scientist} trả HTTP 403 nếu không phải nhà khoa học dữ liệu hoặc quản trị viên.
+
+\subsection{Thiết kế chi tiết}
+
+\subsubsection{Kiến trúc tổng thể}
+HUB theo kiến trúc bốn tầng (Hình~\ref{fig:architecture_4tier}). Trình duyệt chỉ giao tiếp với API; API đọc ghi cơ sở dữ liệu quan hệ và các thư mục kết quả, và chuyển việc huấn luyện sang Kaggle.
+\begin{itemize}
+    \item \textbf{Tầng trình bày} --- ứng dụng một trang React 18 (TypeScript, Vite, Tailwind CSS). Giữ trạng thái xác thực trong \texttt{AuthContext}, giỏ hàng và yêu thích trong \texttt{ShopContext}, chặn route theo vai trò và hiển thị các trang của người mua, quản trị viên và khoa học dữ liệu.
+    \item \textbf{Tầng ứng dụng} --- máy chủ FastAPI viết bằng Python với SQLAlchemy. Xác thực người dùng, phục vụ danh mục và đơn hàng, xếp lại gợi ý, tính doanh số và độ đo trên web, điều phối pipeline huấn luyện.
+    \item \textbf{Tầng lưu trữ} --- cơ sở dữ liệu quan hệ qua SQLAlchemy: SQLite (\texttt{recommendation\_system.db}) khi phát triển cục bộ, PostgreSQL cho triển khai lớn hơn.
+    \item \textbf{Tầng mô hình} --- script huấn luyện \texttt{hub\_pipeline.py}, chạy trên Kaggle (hoặc cục bộ), và các thư mục \texttt{data\_scientist/runs/<run\_id>/} chứa kết quả. Bản thân rừng đã huấn luyện không được lưu; các gợi ý của nó được nạp vào cơ sở dữ liệu.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  tier/.style={draw=black!40,rounded corners=4pt,minimum width=15.6cm,minimum height=2.6cm},
+  box/.style={draw=blue!50,fill=white,rounded corners=3pt,font=\scriptsize,align=center,minimum height=1.15cm,text width=3.3cm},
+  lab/.style={font=\footnotesize\bfseries,anchor=west,fill=white,draw=black!30,rounded corners=2pt,inner sep=2pt},
+  arr/.style={-latex,black!60},
+  al/.style={font=\scriptsize,fill=white,inner sep=1pt}]
+\node[tier,fill=blue!4] at (0,0) {};
+\node[tier,fill=orange!5] at (0,-3.2) {};
+\node[tier,fill=green!5] at (0,-6.4) {};
+\node[tier,fill=violet!5] at (0,-9.6) {};
+\node[box] (b) at (-5.2,-0.35) {Trang người mua\\trang chủ, danh mục, giỏ, đơn};
+\node[box] (a) at (0,-0.35) {Trang quản trị\\người dùng, sản phẩm, đơn, doanh số};
+\node[box] (d) at (5.2,-0.35) {Trang khoa học dữ liệu\\EDA, độ đo, lỗi, lịch chạy};
+\node[box] (r1) at (-5.2,-3.55) {/predict: đọc danh sách tính sẵn + tái xếp hạng phiên, ghi lượt hiển thị};
+\node[box] (r2) at (0,-3.55) {/auth /products /cart /orders /dashboard};
+\node[box] (r3) at (5.2,-3.55) {/ai + dịch vụ pipeline: cấu hình, đẩy/hỏi Kaggle, cổng an toàn, nạp kết quả};
+\node[box] (db1) at (-5.2,-6.75) {user\_recommendations, interactions, impressions};
+\node[box] (db2) at (0,-6.75) {users, products, orders, sales\_daily};
+\node[box] (db3) at (5.2,-6.75) {model\_versions, runs/<run\_id>/ (summary, recommendations.csv, catalog.csv)};
+\node[box] (k1) at (5.2,-9.95) {Kernel Kaggle\\\texttt{hub\_pipeline.py}: chia dữ liệu, ứng viên, 32 đặc trưng, RF, đánh giá};
+\node[box] (k2) at (0,-9.95) {Dữ liệu H\&M (cố định)\\+ đơn web đã xuất};
+\draw[arr] (b) -- node[al,pos=0.22,right=2pt]{JWT} (r1); \draw[arr] (a) -- (r2); \draw[arr] (d) -- (r3);
+\draw[arr] (r1) -- (db1); \draw[arr] (r2) -- (db2); \draw[arr] (r3) -- (db3);
+\draw[arr] (k2) -- (k1);
+\draw[arr] (r3.east) -- ++(0.75,0) |- node[al,pos=0.3,sloped,above]{đẩy / hỏi / tải về} (k1.east);
+\node[lab] at (-7.7,1.15) {Tầng 1 --- Trình bày (React 18 SPA)};
+\node[lab] at (-7.7,-2.05) {Tầng 2 --- Ứng dụng (FastAPI)};
+\node[lab] at (-7.7,-5.25) {Tầng 3 --- Lưu trữ (SQLAlchemy)};
+\node[lab] at (-7.7,-8.45) {Tầng 4 --- Mô hình (huấn luyện ngoại tuyến)};
+\end{tikzpicture}}
+\caption{Kiến trúc bốn tầng của HUB. Random Forest chỉ chạy trong tác vụ huấn luyện ngoại tuyến (tầng 4); API phục vụ điểm đã tính sẵn và xếp lại theo từng yêu cầu.}
+\label{fig:architecture_4tier}
+\end{figure}
+
+\subsubsection{Các trang và thành phần frontend}
+Frontend xây dựng bằng React 18 và TypeScript, dùng Vite để build, Tailwind CSS v4 để tạo kiểu và React Router v7 để điều hướng. Có mười bốn trang:
+\begin{itemize}
+    \item \textbf{Đăng nhập} (\texttt{/login}) và \textbf{Đăng ký} (\texttt{/register}) --- đăng nhập có chọn vai trò và tự đăng ký làm người mua.
+    \item \textbf{Trang chủ} (\texttt{/}) --- banner, danh mục nổi bật, bán chạy trong tuần, ``Gợi ý dành cho bạn'' (Top-12 từ \texttt{/predict}) và sản phẩm mới (Hình~\ref{fig:ui_buyer_home}).
+    \item \textbf{Sản phẩm} (\texttt{/products}) và \textbf{Chi tiết sản phẩm} (\texttt{/products/:id}) --- tìm kiếm và bộ lọc; thuộc tính, giá VND, đánh giá, nút yêu thích và giỏ hàng.
+    \item \textbf{Yêu thích} (\texttt{/wishlist}), \textbf{Thanh toán} (\texttt{/checkout}), \textbf{Đơn hàng} (\texttt{/orders}) --- sản phẩm đã lưu, thanh toán khi nhận hàng và lịch sử đơn.
+    \item \textbf{Quản trị} (\texttt{/admin}) --- các thẻ người dùng, sản phẩm, đơn hàng; \textbf{Bảng doanh số} (\texttt{/dashboard}) --- doanh thu hôm nay, tháng này, năm nay, biểu đồ doanh thu theo tháng, 5 sản phẩm bán chạy và các kỳ đã chốt sổ (Hình~\ref{fig:ui_admin_dashboard}). Cả hai tự tải lại mỗi 30 giây.
+    \item \textbf{Khoa học dữ liệu} (\texttt{/data-science}) --- biểu đồ EDA và nhận xét xu hướng; \textbf{Model metrics} (\texttt{/data-science/model}) --- độ đo ngoại tuyến, baseline, cách chia dữ liệu, lịch sử lần chạy và đánh giá trên web; \textbf{Lịch chạy} (\texttt{/data-science/schedule}) --- cấu hình, \textit{Train AI}, trạng thái và quyết định ở cổng an toàn; \textbf{Phân tích lỗi} (\texttt{/data-science/errors}).
+\end{itemize}
+Ngăn \textbf{giỏ hàng} trượt có mặt ở mọi trang của người mua.
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{05_buyer_homepage_recommendations.png}
+        \caption{Trang chủ người mua với gợi ý.}
+        \label{fig:ui_buyer_home}
+    \end{minipage}\hfill
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{06_buyer_product_detail.png}
+        \caption{Trang chi tiết sản phẩm.}
+        \label{fig:ui_product_detail}
+    \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{07_admin_dashboard.png}
+        \caption{Bảng doanh số của quản trị viên.}
+        \label{fig:ui_admin_dashboard}
+    \end{minipage}\hfill
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{08_admin_management.png}
+        \caption{Trang quản trị (thẻ người dùng).}
+        \label{fig:ui_admin_management}
+    \end{minipage}
+\end{figure}
+
+\subsubsection{Các module backend}
+Backend là ứng dụng FastAPI tổ chức theo lớp (\texttt{routers} $\rightarrow$ \texttt{services} $\rightarrow$ \texttt{repositories} $\rightarrow$ \texttt{models}, cùng các \texttt{schemas} Pydantic):
+\begin{itemize}
+    \item \textbf{Xác thực và người dùng} (\texttt{routers/auth.py}, \texttt{routers/user.py}, \texttt{core/security.py}, \texttt{dependencies/auth\_deps.py}) --- \texttt{POST /auth/register}, \texttt{POST /auth/login}, \texttt{PATCH /auth/\{username\}/role}, \texttt{GET /users/me}, \texttt{GET /users}, \texttt{DELETE /users/\{id\}}; băm mật khẩu, tạo và kiểm tra token, các hàm phân quyền.
+    \item \textbf{Cửa hàng} (\texttt{routers/product.py}, \texttt{wishlist.py}, \texttt{cart.py}, \texttt{order.py}, \texttt{feedback.py}) --- danh mục và bán chạy, yêu thích và giỏ hàng có ghi tương tác, đơn hàng có giữ hàng trong kho (\texttt{services/inventory\_service.py}) và đánh giá.
+    \item \textbf{Gợi ý} (\texttt{routers/recommendation.py}, \texttt{services/recommendation\_service.py}, \texttt{services/session\_rerank.py}, \texttt{services/online\_eval\_service.py}) --- \texttt{GET /predict/\{user\_id\}}: đọc gợi ý của mô hình đang dùng, xếp lại và ghi lượt hiển thị.
+    \item \textbf{Bảng doanh số} (\texttt{routers/dashboard.py}, \texttt{services/sales\_service.py}) --- tổng hợp doanh số, tổng hợp theo ngày và chốt sổ theo tháng, năm.
+    \item \textbf{Pipeline AI} (\texttt{routers/hm\_ai.py}, \texttt{services/hm\_pipeline\_service.py}) --- cấu hình, kích hoạt và trạng thái, đẩy/hỏi/tải kết quả từ Kaggle, cổng an toàn, nạp danh mục và gợi ý, độ đo, phân tích lỗi, báo cáo EDA và bộ lập lịch hằng ngày.
+\end{itemize}
+
+\subsubsection{Luồng dữ liệu trong hệ thống}
+\label{sec:rerank}
+Luồng dữ liệu từ bộ dữ liệu đến màn hình người mua gồm bốn giai đoạn:
+\begin{enumerate}
+    \item \textbf{Huấn luyện ngoại tuyến} --- pipeline trên Kaggle đọc bộ dữ liệu H\&M cố định (kèm đơn web đã xuất), huấn luyện Random Forest và ghi gợi ý, danh mục, độ đo vào thư mục kết quả.
+    \item \textbf{Nạp kết quả} --- backend nạp danh mục vào \texttt{products} và gợi ý của các người mua đã liên kết với khách hàng H\&M vào \texttt{user\_recommendations}, rồi đánh dấu lần chạy là phiên bản mô hình đang hoạt động.
+    \item \textbf{Phục vụ} --- \texttt{GET /predict/\{user\_id\}} đọc danh sách tính sẵn và xếp lại theo tương tác gần nhất của người mua (Thuật toán~\ref{algo:stage2_rerank}, Hình~\ref{fig:rerank_sequence}). Random Forest không chạy trong lúc xử lý yêu cầu.
+    \item \textbf{Phản hồi} --- thao tác xem, yêu thích, giỏ hàng được lưu thành tương tác (dùng ngay), đơn hàng được lưu cùng các dòng đơn (dùng ở lần huấn luyện sau và trong đánh giá trên web), danh sách gợi ý trả về được ghi thành lượt hiển thị.
+\end{enumerate}
+
+\begin{algorithm}[H]
+\small
+\SetAlgoLined
+\DontPrintSemicolon
+\KwIn{Người mua $u$, ứng viên đã chấm điểm $\{(i, \hat{p}(u, i))\}$ của phiên bản mô hình đang dùng, luồng tương tác $\mathcal{E}_u$, số gợi ý $K$}
+\KwOut{Danh sách gợi ý có thứ tự $R_u$}
+$\text{Anchors} \leftarrow \text{Dictionary}(\text{default}=0.0)$\;
+\For{sự kiện $e \in \mathcal{E}_u$, từ mới đến cũ, tối đa 50 sự kiện}{
+    $\Delta t \leftarrow$ tuổi của $e$ tính theo ngày\;
+    \If{$\Delta t \le 30$}{$\text{Anchors}[e.\text{article}] \mathrel{+}= \omega(\tau_e) \cdot 2^{-\Delta t / 3.0}$\;}
+}
+$\text{Disliked} \leftarrow$ sản phẩm $u$ đánh giá $\le 2$ sao; $\text{Blocked} \leftarrow$ sản phẩm $u$ đã mua $\cup$ Disliked\;
+\If{Anchors và Blocked đều rỗng}{\Return $K$ ứng viên đầu tiên đã chấm điểm\;}
+Pool $\leftarrow$ ứng viên đã chấm điểm $\cup$ (điểm 0) mọi sản phẩm đang bán cùng mã sản phẩm với một anchor dương và 20 sản phẩm đang bán chạy nhất cùng loại, cùng phân khúc\;
+\For{$(i, s) \in$ Pool với $i \notin$ Blocked, $\text{Anchors}[i] \le 0$, $i$ đang bán}{
+    $\text{boost} \leftarrow \sum_{a} \text{Anchors}[a] \cdot \operatorname{Sim}(i, a)$\;
+    $\text{penalty} \leftarrow 0.5 \cdot |\{d \in \text{Disliked} : \operatorname{code}(d) = \operatorname{code}(i)\}|$\;
+    $\text{final}(i) \leftarrow s + 0.25 \cdot \text{boost} - \text{penalty} + \text{tie}(i)$ \tcp*{tie $= 0.02 \cdot$ doanh số tuần tương đối nếu $s = 0$}
+}
+\Return $K$ sản phẩm có điểm cao nhất, tối đa một màu mỗi mã sản phẩm\;
+\caption{Tái xếp hạng theo phiên tại thời điểm gọi API bằng suy giảm bán rã mũ}
+\label{algo:stage2_rerank}
+\end{algorithm}
+Trọng số sự kiện là $\omega(\text{xem}) = 1.0$, $\omega(\text{giỏ}) = 2.5$, $\omega(\text{yêu thích}) = 3.0$, $\omega(\text{bỏ khỏi giỏ}) = -1.0$ và $\omega(\text{bỏ yêu thích}) = -2.0$. Độ tương đồng $\operatorname{Sim}(i, a)$ bằng $1.0$ nếu cùng mã sản phẩm, $0.35$ nếu cùng loại sản phẩm và phân khúc, $0.15$ nếu cùng nhóm sản phẩm, và $0$ trong trường hợp còn lại.
+
+\textbf{Ba mức Top-$K$.} Mô hình được \emph{đánh giá} với $K = 12$ (MAP@12), pipeline \emph{xuất} tối đa 50 sản phẩm đã xếp hạng cho mỗi khách, và trang chủ \emph{hiển thị} 12 sản phẩm đầu của danh sách đã xếp lại (\texttt{k=12}). Số lượng hiển thị có thể đổi mà không cần huấn luyện lại (\textit{Điều chỉnh Top-$n$}).
+
+\textbf{Đo độ trễ.}
+\label{sec:latency}
+Script \texttt{scripts/bench/bench\_predict.py} sao chép cơ sở dữ liệu của dự án, rồi gọi \texttt{GET /predict/\{user\_id\}?k=12} trong cùng tiến trình bằng \texttt{TestClient} của FastAPI (không qua mạng, không qua trình duyệt) với JWT của chính từng người mua. Trên máy phát triển (Intel Core i5-12450H, RAM 16 GB, Windows, Python 3.11), 200 lần gọi cho 2 người mua có gợi ý có độ trễ trung vị 65.7 ms, phân vị 95 là 93.2 ms và phân vị 99 là 100.8 ms. Phép đo gồm xác thực, đọc danh sách tính sẵn, tái xếp hạng, ghi lượt hiển thị và chuyển sang JSON; không gồm truyền mạng hay hiển thị, và số người dùng rất nhỏ.
+
+\subsubsection{Kiểm thử và kiểm tra đầu vào}
+\label{sec:testing}
+Backend có 34 kiểm thử tự động (\texttt{backend/tests}, pytest), tất cả đều qua; kiểm thử chạy trên cơ sở dữ liệu SQLite tạm và thư mục kết quả tạm nên không đụng dữ liệu của dự án. Frontend qua bước kiểm tra kiểu TypeScript (\texttt{npm run typecheck}).
+{\small\renewcommand{\arraystretch}{1.2}
+\begin{xltabular}{\textwidth}{|p{3.7cm}|c|X|}
+\hline
+\rowcolor{gray!20} \textbf{Nhóm} & \textbf{Số kiểm thử} & \textbf{Nội dung kiểm tra} \\ \hline
+\endfirsthead
+\hline
+\rowcolor{gray!20} \textbf{Nhóm} & \textbf{Số kiểm thử} & \textbf{Nội dung kiểm tra} \\ \hline
+\endhead
+Xác thực và phân quyền & 7 & sai mật khẩu (401), trùng tên đăng nhập, thiếu token (401), người mua bị chặn ở điểm cuối quản trị và khoa học dữ liệu (403), nhà khoa học dữ liệu được vào \texttt{/ai} nhưng không vào điểm cuối quản trị, người mua không tạo được sản phẩm, \texttt{/predict} và đánh giá chỉ cho chính người dùng hoặc quản trị viên \\ \hline
+Kiểm tra đầu vào & 7 & thiếu trường khi đăng ký, mã sản phẩm sai định dạng, sản phẩm thiếu giá, đơn rỗng, số lượng $\le 0$, cấu hình pipeline ngoài miền (422), danh mục không chứa sản phẩm đã ẩn \\ \hline
+Đơn hàng, tồn kho, doanh số & 8 & đặt sản phẩm đã ẩn, tổng tiền VND, doanh thu không tính đơn hủy (hai bảng doanh số), giỏ hàng không giữ hàng, đặt quá tồn kho bị từ chối (409), hủy đơn hoàn kho và mở lại trừ kho, nạp danh mục giữ chỉnh sửa và thao tác xóa của quản trị viên \\ \hline
+Gợi ý và đánh giá trên web & 2 & tái xếp hạng theo lượt xem và loại sản phẩm đã mua; đếm đúng sản phẩm đã mua từng được gợi ý, không đếm trùng khi tải lại trang \\ \hline
+Pipeline học máy & 10 & AP@12 và NDCG@12 so với giá trị tính tay, cách lấy trung bình MAP, lịch sử chỉ trước mốc cắt, nhãn lấy đúng tuần, đặc trưng không đổi khi thêm dữ liệu tương lai, khách khởi đầu lạnh vẫn có ứng viên, mẫu khách cố định, đơn web giữ khoảng cách thời gian \\ \hline
+\caption{Kiểm thử tự động theo nhóm (tổng cộng 34).}\label{tab:tests}\\
+\end{xltabular}}
+Việc kiểm tra đầu vào ở API dựa vào các schema Pydantic (kiểm tra kiểu và miền giá trị, HTTP 422), các kiểm tra nghiệp vụ trong tầng dịch vụ (HTTP 404, 409, 422) và các hàm phân quyền (HTTP 401, 403).
+
+\subsubsection{Nhất quán tồn kho và doanh số}
+Tồn kho và doanh số luôn khớp với đơn hàng ngay khi có đơn:
+\begin{itemize}
+    \item Giỏ hàng chỉ kiểm tra số lượng còn trong kho; tồn kho bị trừ khi đặt hàng, bằng câu lệnh cập nhật có điều kiện để hai đơn đặt cùng lúc không làm kho âm.
+    \item Hủy đơn hoàn sản phẩm vào kho; mở lại đơn đã hủy trừ kho lại nếu còn đủ hàng.
+    \item Doanh thu trên bảng điều khiển không tính đơn đã hủy. Số liệu hôm nay được tính khi có yêu cầu; các ngày trước được một luồng nền tổng hợp vào \texttt{sales\_daily} mỗi 10 phút, và các tháng, năm đã kết thúc được chốt sổ vào \texttt{sales\_periods}.
+    \item Xóa sản phẩm là ẩn sản phẩm (\texttt{is\_active = false}) thay vì xóa dòng, vì các dòng đơn hàng còn tham chiếu đến nó.
+\end{itemize}

@@ -1,0 +1,157 @@
+﻿% !TeX program = xelatex
+% !TeX encoding = UTF-8
+\documentclass[11pt,a4paper]{article}
+\usepackage{iftex}
+\ifPDFTeX
+  \PackageError{HUB}{Hay bien dich bang XeLaTeX hoac LuaLaTeX}{Chon XeLaTeX trong Menu > Compiler tren Overleaf.}
+\else
+  \usepackage{fontspec}
+  \defaultfontfeatures{Ligatures=TeX}
+  \setmainfont{TeX Gyre Termes}
+  \setsansfont{TeX Gyre Heros}
+  \setmonofont{TeX Gyre Cursor}[Scale=MatchLowercase]
+\fi
+\usepackage[vietnamese]{babel}
+\usepackage[margin=2.5cm,headheight=38pt,headsep=14pt]{geometry}
+\usepackage{amsmath,amssymb,array,longtable,tabularx,multirow}
+\usepackage{xltabular}
+\usepackage{etoolbox}
+\AtBeginEnvironment{tikzpicture}{\linespread{1}\selectfont}
+\usepackage[table]{xcolor}
+\usepackage{graphicx,float,caption,setspace,indentfirst}
+\usepackage{tikz,fancyhdr,lastpage}
+\usetikzlibrary{calc}
+\usepackage[lined,boxed,commentsnumbered]{algorithm2e}
+\usepackage{enumerate,listings,cite,microtype}
+\usepackage[unicode,colorlinks=true,urlcolor=blue,linkcolor=black,citecolor=black]{hyperref}
+\graphicspath{{images/}{./}}
+\hypersetup{
+  pdftitle={HUB: Hệ thống gợi ý thời trang thông minh hai giai đoạn},
+  pdfauthor={Tan Khanh Phong; Nguyễn Tiến Minh; Đào Duy Đạt},
+  pdfsubject={Báo cáo bài tập lớn môn Hệ thống thông minh CO3041},pdflang={vi-VN}
+}
+\addto\captionsvietnamese{%
+  \renewcommand{\contentsname}{Mục lục}%
+  \renewcommand{\figurename}{Hình}%
+  \renewcommand{\tablename}{Bảng}%
+  \renewcommand{\refname}{Tài liệu tham khảo}%
+}
+\SetAlgorithmName{Thuật toán}{Thuật toán}{Danh sách thuật toán}
+\SetKwInput{KwIn}{Đầu vào}
+\SetKwInput{KwOut}{Đầu ra}
+\SetKw{Return}{Trả về}
+\SetKwFor{For}{với mỗi}{thực hiện}{kết thúc}
+\SetKwIF{If}{ElseIf}{Else}{nếu}{thì}{nếu không, nếu}{nếu không}{kết thúc}
+\setstretch{1.3}
+\setlength{\emergencystretch}{3em}
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{2}
+\newtheorem{theorem}{Định lý}
+\newtheorem{property}{Tính chất}
+\newtheorem{proposition}{Mệnh đề}
+\newtheorem{corollary}[proposition]{Hệ quả}
+\newtheorem{lemma}[proposition]{Bổ đề}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{%
+  \begin{minipage}{0.08\textwidth}
+    \includegraphics[width=8mm]{hcmut.png}
+  \end{minipage}%
+  \begin{minipage}{0.9\textwidth}
+    \small\bfseries Trường Đại học Bách khoa -- ĐHQG TP. Hồ Chí Minh\\
+    Khoa Khoa học và Kỹ thuật Máy tính
+  \end{minipage}
+}
+\fancyfoot[L]{\scriptsize Hệ thống thông minh (CO3041) -- Lớp CC01 -- Học kỳ HK261}
+\fancyfoot[R]{\scriptsize Trang \thepage/\pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.3pt}
+\renewcommand{\footrulewidth}{0.3pt}
+\newcommand\HRule{\rule{\textwidth}{1pt}}
+\input{sections/report/seqmacros}
+\begin{document}
+\begin{titlepage}
+\centering
+\begin{tikzpicture}[overlay,remember picture]
+  \draw[line width=1mm]
+    ($(current page.north west)+(1.5cm,-1.5cm)$) rectangle
+    ($(current page.south east)+(-1.5cm,1.5cm)$);
+  \draw[line width=0.4mm]
+    ($(current page.north west)+(1.7cm,-1.7cm)$) rectangle
+    ($(current page.south east)+(-1.7cm,1.7cm)$);
+\end{tikzpicture}
+\begin{spacing}{1.2}
+  ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH\\
+  TRƯỜNG ĐẠI HỌC BÁCH KHOA\\
+  \textbf{KHOA KHOA HỌC VÀ KỸ THUẬT MÁY TÍNH}
+\end{spacing}
+\vspace{0.6cm}
+\includegraphics[width=35mm,height=35mm]{hcmut.png}\\[0.6cm]
+{\LARGE\bfseries HỆ THỐNG THÔNG MINH (CO3041)}\\[0.2cm]
+{\large Lớp CC01 -- Học kỳ HK261}\\[0.3cm]
+{\Large\bfseries BÁO CÁO BÀI TẬP LỚN}\\[0.5cm]
+\HRule\\[0.4cm]
+{\Large\bfseries HUB: HỆ THỐNG GỢI Ý THỜI TRANG THÔNG MINH HAI GIAI ĐOẠN VỚI CƠ CHẾ TÁI XẾP HẠNG THEO PHIÊN THỜI GIAN THỰC}\\[0.4cm]
+\HRule\\[0.8cm]
+\begin{tabular}{rl}
+  Giảng viên hướng dẫn: & ThS. Nguyễn Minh Tâm\\
+  Sinh viên thực hiện: & Tan Khanh Phong -- 2352911\\
+                       & Nguyễn Tiến Minh -- 2352520\\
+                       & Đào Duy Đạt -- 2352223
+\end{tabular}
+\vfill
+{\large\itshape Thành phố Hồ Chí Minh, tháng 11 năm 2026}
+\end{titlepage}
+\tableofcontents
+\clearpage
+% --- Trang link sản phẩm & thông tin sinh viên (theo báo cáo mẫu) ---
+\noindent Link sản phẩm: [CẦN BỔ SUNG: link Google Drive / GitHub]
+
+\medskip
+\noindent Link video demo: [CẦN BỔ SUNG: link video demo]
+
+\medskip
+\noindent Thông tin sinh viên:\\
+Tan Khanh Phong (2352911): [CẦN BỔ SUNG: email -- số điện thoại]\\
+Nguyễn Tiến Minh (2352520): [CẦN BỔ SUNG: email -- số điện thoại]\\
+Đào Duy Đạt (2352223): [CẦN BỔ SUNG: email -- số điện thoại]
+\clearpage
+\section*{Phân công công việc}
+\addcontentsline{toc}{section}{Phân công công việc}
+\begin{table}[H]
+\centering\small
+\setstretch{1.15}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\textwidth}{|p{3.2cm}|X|p{1.8cm}|}
+\hline
+\rowcolor{gray!20} \textbf{Họ tên và MSSV} & \textbf{Công việc và phạm vi kỹ thuật} & \textbf{Mức hoàn thành phần việc được giao}\\ \hline
+\textbf{Tan Khanh Phong}\newline 2352911 &
+Thiết kế kiến trúc học máy hai giai đoạn và bộ xếp hạng Random Forest.\newline
+Tái xếp hạng thời gian thực theo phiên bằng hàm suy giảm mũ (Thuật toán 2).\newline
+Quy trình MLOps, cổng kiểm soát suy giảm mô hình và video minh họa. & 100\%\\ \hline
+\textbf{Nguyễn Tiến Minh}\newline 2352520 &
+Kiến trúc backend FastAPI, bảo mật JWT và các điểm cuối API.\newline
+Phân tích EDA trên 31,78 triệu giao dịch Kaggle và xây dựng luồng xử lý dữ liệu. & 100\%\\ \hline
+\textbf{Đào Duy Đạt}\newline 2352223 &
+Frontend SPA React 18, TailwindCSS và các thành phần giao diện.\newline
+Các độ đo đánh giá, biểu đồ so sánh độ đo và ma trận phân tích lỗi theo lát cắt. & 100\%\\ \hline
+\end{tabularx}
+\caption{Phân công công việc và mức hoàn thành của các thành viên}
+\end{table}
+\noindent Cột cuối cho biết mức hoàn thành các phần việc được giao cho chính thành viên đó; đây không phải tỷ trọng đóng góp trên tổng khối lượng của nhóm.
+
+\section*{Khai báo sử dụng Generative AI}
+\addcontentsline{toc}{section}{Khai báo sử dụng Generative AI}
+Trong quá trình phát triển HUB và viết báo cáo này, nhóm đã sử dụng các công cụ Generative AI --- Antigravity (Google DeepMind), OpenAI Codex và Claude Code (Anthropic) --- làm trợ lý lập trình cặp và rà soát. Các công cụ được dùng để tạo khung mã lặp lại, viết và mở rộng kiểm thử đơn vị, tái cấu trúc mã, soạn và biên tập văn bản báo cáo và sơ đồ, và đối chiếu số liệu, công thức trong báo cáo với mã nguồn, kết quả các lần chạy và số liệu thống kê tính từ bộ dữ liệu. Thiết kế thuật toán cốt lõi, các lần huấn luyện trên dữ liệu H\&M trên Kaggle, lược đồ cơ sở dữ liệu và các quyết định kỹ thuật cuối cùng do các sinh viên thực hiện, kiểm tra và chịu trách nhiệm.
+\clearpage
+\input{sections/report/01_introduction}
+\input{sections/report/02_base_theory}
+\input{sections/report/03_use_cases}
+\input{sections/report/04_system_design}
+\input{sections/report/05_data_pipeline}
+\input{sections/report/06_ai_training}
+\input{sections/report/07_conclusion}
+\clearpage
+\bibliographystyle{plain}
+
+\bibliography{references}
+\end{document}

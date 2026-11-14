@@ -1,0 +1,219 @@
+\section{System Design}
+
+\subsection{Purpose of System}
+HUB is a web-based fashion shop with a built-in recommender. The problem it addresses is that a customer cannot browse tens of thousands of articles, while showing every customer the same popular items ignores individual taste. HUB learns from real purchase history which articles each customer is likely to buy next, shows them on the homepage, and keeps adjusting the list while the customer browses.
+
+The system is designed for three types of users, each mapped to a role:
+\begin{itemize}
+    \item \textbf{Buyers}, who shop on the website and receive personalized recommendations.
+    \item \textbf{Administrators}, who manage users, products, and orders and monitor sales.
+    \item \textbf{Data Scientists}, who analyse the data, evaluate and retrain the model, and decide when a new model may replace the current one.
+\end{itemize}
+
+\subsection{Authentication and Role-Based Access Control}
+All pages except login and registration require authentication. The backend uses JSON Web Tokens (JWT) signed with HS256 and bcrypt password hashing, implemented with \texttt{python-jose} and \texttt{passlib[bcrypt]}.
+
+\subsubsection{Authentication Flow}
+\begin{enumerate}
+    \item The user selects a role tab and enters username and password on the Login page.
+    \item The backend verifies the password against the stored bcrypt hash and, on success, returns a signed JWT whose subject is the user id and which expires after 7 days.
+    \item The frontend stores the token in \texttt{localStorage["access\_token"]} and sends it as an \texttt{Authorization: Bearer <token>} header with every API request.
+    \item The frontend loads the profile with \texttt{GET /users/me} and only lets the user in if the account's role matches the selected tab.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{00_login_page.png}
+    \caption{Login page with the role selector.}
+    \label{fig:ui_login}
+\end{figure}
+
+\subsubsection{Role Hierarchy}
+Three roles are defined. The demo accounts below are listed in the project README.
+{\small\renewcommand{\arraystretch}{1.2}
+\begin{xltabular}{\textwidth}{|l|c|l|X|}
+\hline
+\rowcolor{gray!20} \textbf{Role} & \textbf{Role id} & \textbf{Demo account} & \textbf{Permissions} \\ \hline
+\endfirsthead
+\hline
+\rowcolor{gray!20} \textbf{Role} & \textbf{Role id} & \textbf{Demo account} & \textbf{Permissions} \\ \hline
+\endhead
+Buyer & 2 & \texttt{buyer\_demo} / \texttt{123456} & Catalogue, product detail, ratings, wishlist, cart, checkout, own orders, recommendations \\ \hline
+Admin & 3 & \texttt{kuroisme} / \texttt{123456} & User and role management, product management, all orders and status changes, sales dashboard; may also call the Data Scientist endpoints \\ \hline
+Data Scientist & 4 & \texttt{ds\_demo} / \texttt{123456} & EDA, model metrics, error analysis, online evaluation, training configuration and trigger, safety-gate decisions \\ \hline
+\caption{Roles and permissions in HUB.}\label{tab:roles}\\
+\end{xltabular}}
+
+On the frontend, a \texttt{RequireRole} component redirects unauthenticated users to \texttt{/login} and shows a ``forbidden'' message when the current user's role is not allowed on the route. On the backend, FastAPI \texttt{Depends()} factories enforce the same rules: \texttt{get\_current\_user} validates the JWT and loads the user, \texttt{require\_admin} raises HTTP 403 unless the user is an Admin, and \texttt{require\_data\_scientist} raises HTTP 403 unless the user is a Data Scientist or an Admin.
+
+\subsection{Detailed System Design}
+
+\subsubsection{Overall Architecture}
+HUB follows a Four-Tier architecture (Figure~\ref{fig:architecture_4tier}). The browser talks only to the API; the API reads and writes the relational database and the run directories, and offloads training to Kaggle.
+\begin{itemize}
+    \item \textbf{Presentation tier} --- a React 18 single-page application (TypeScript, Vite, Tailwind CSS). It holds the authentication state in \texttt{AuthContext}, the cart and wishlist in \texttt{ShopContext}, guards routes by role, and renders the Buyer, Admin, and Data Science pages.
+    \item \textbf{Application tier} --- a Python FastAPI server with SQLAlchemy. It authenticates users, serves the catalogue and orders, re-ranks recommendations, computes sales and online metrics, and orchestrates the training pipeline.
+    \item \textbf{Persistence tier} --- a relational database through SQLAlchemy: SQLite (\texttt{recommendation\_system.db}) for local development, PostgreSQL for larger deployments.
+    \item \textbf{Model tier} --- the training script \texttt{hub\_pipeline.py}, executed on Kaggle (or locally), and the run directories \texttt{data\_scientist/runs/<run\_id>/} that hold its outputs. The trained forest itself is not stored; its recommendations are imported into the database.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  tier/.style={draw=black!40,rounded corners=4pt,minimum width=15.6cm,minimum height=2.6cm},
+  box/.style={draw=blue!50,fill=white,rounded corners=3pt,font=\scriptsize,align=center,minimum height=1.15cm,text width=3.3cm},
+  lab/.style={font=\footnotesize\bfseries,anchor=west,fill=white,draw=black!30,rounded corners=2pt,inner sep=2pt},
+  arr/.style={-latex,black!60},
+  al/.style={font=\scriptsize,fill=white,inner sep=1pt}]
+\node[tier,fill=blue!4] at (0,0) {};
+\node[tier,fill=orange!5] at (0,-3.2) {};
+\node[tier,fill=green!5] at (0,-6.4) {};
+\node[tier,fill=violet!5] at (0,-9.6) {};
+\node[box] (b) at (-5.2,-0.35) {Buyer pages\\home, catalogue, cart, orders};
+\node[box] (a) at (0,-0.35) {Admin pages\\users, products, orders, dashboard};
+\node[box] (d) at (5.2,-0.35) {Data Science pages\\EDA, metrics, errors, schedule};
+\node[box] (r1) at (-5.2,-3.55) {/predict: read precomputed list + session re-rank, log impressions};
+\node[box] (r2) at (0,-3.55) {/auth /products /cart /orders /dashboard};
+\node[box] (r3) at (5.2,-3.55) {/ai + pipeline service: config, Kaggle push/poll, safety gate, import};
+\node[box] (db1) at (-5.2,-6.75) {user\_recommendations, interactions, impressions};
+\node[box] (db2) at (0,-6.75) {users, products, orders, sales\_daily};
+\node[box] (db3) at (5.2,-6.75) {model\_versions, runs/<run\_id>/ (summary, recommendations.csv, catalog.csv)};
+\node[box] (k1) at (5.2,-9.95) {Kaggle kernel\\\texttt{hub\_pipeline.py}: split, candidates, 32 features, RF, evaluate};
+\node[box] (k2) at (0,-9.95) {H\&M dataset (fixed)\\+ exported web orders};
+\draw[arr] (b) -- node[al,pos=0.22,right=2pt]{JWT} (r1); \draw[arr] (a) -- (r2); \draw[arr] (d) -- (r3);
+\draw[arr] (r1) -- (db1); \draw[arr] (r2) -- (db2); \draw[arr] (r3) -- (db3);
+\draw[arr] (k2) -- (k1);
+\draw[arr] (r3.east) -- ++(0.75,0) |- node[al,pos=0.3,sloped,above]{push / poll / download} (k1.east);
+\node[lab] at (-7.7,1.15) {Tier 1 --- Presentation (React 18 SPA)};
+\node[lab] at (-7.7,-2.05) {Tier 2 --- Application (FastAPI)};
+\node[lab] at (-7.7,-5.25) {Tier 3 --- Persistence (SQLAlchemy)};
+\node[lab] at (-7.7,-8.45) {Tier 4 --- Model (offline training)};
+\end{tikzpicture}}
+\caption{Four-Tier architecture of HUB. The Random Forest runs only in the offline training job (Tier 4); the API serves its precomputed scores and re-ranks them per request.}
+\label{fig:architecture_4tier}
+\end{figure}
+
+\subsubsection{Frontend Pages and Components}
+The frontend is built with React 18 and TypeScript, using Vite as the build tool, Tailwind CSS v4 for styling, and React Router v7 for navigation. There are fourteen pages:
+\begin{itemize}
+    \item \textbf{Login} (\texttt{/login}) and \textbf{Register} (\texttt{/register}) --- sign-in with role selection and self-registration as a Buyer.
+    \item \textbf{Home} (\texttt{/}) --- hero banner, featured categories, weekly bestsellers, ``Recommended for you'' (Top-12 from \texttt{/predict}), and new arrivals (Figure~\ref{fig:ui_buyer_home}).
+    \item \textbf{Products} (\texttt{/products}) and \textbf{Product detail} (\texttt{/products/:id}) --- search and filters; attributes, price in VND, ratings, and wishlist / cart buttons.
+    \item \textbf{Wishlist} (\texttt{/wishlist}), \textbf{Checkout} (\texttt{/checkout}), \textbf{Orders} (\texttt{/orders}) --- saved items, checkout with cash on delivery, and order history.
+    \item \textbf{Admin} (\texttt{/admin}) --- tabs for users, products, and orders; \textbf{Dashboard} (\texttt{/dashboard}) --- revenue for today, this month, and this year, a monthly revenue chart, top-5 products, and closed periods (Figure~\ref{fig:ui_admin_dashboard}). Both refresh every 30 seconds.
+    \item \textbf{Data Science} (\texttt{/data-science}) --- EDA charts and trend insights; \textbf{Model metrics} (\texttt{/data-science/model}) --- offline metrics, baselines, time split, run history, and online evaluation; \textbf{Training schedule} (\texttt{/data-science/schedule}) --- configuration, \textit{Train AI}, status, and safety-gate decisions; \textbf{Error analysis} (\texttt{/data-science/errors}).
+\end{itemize}
+A slide-over \textbf{cart drawer} is available on every Buyer page.
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{05_buyer_homepage_recommendations.png}
+        \caption{Buyer homepage with recommendations.}
+        \label{fig:ui_buyer_home}
+    \end{minipage}\hfill
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{06_buyer_product_detail.png}
+        \caption{Product detail page.}
+        \label{fig:ui_product_detail}
+    \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{07_admin_dashboard.png}
+        \caption{Admin sales dashboard.}
+        \label{fig:ui_admin_dashboard}
+    \end{minipage}\hfill
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{08_admin_management.png}
+        \caption{Admin management page (users tab).}
+        \label{fig:ui_admin_management}
+    \end{minipage}
+\end{figure}
+
+\subsubsection{Backend Modules}
+The backend is a FastAPI application organized in layers (\texttt{routers} $\rightarrow$ \texttt{services} $\rightarrow$ \texttt{repositories} $\rightarrow$ \texttt{models}, with Pydantic \texttt{schemas}):
+\begin{itemize}
+    \item \textbf{Auth and users} (\texttt{routers/auth.py}, \texttt{routers/user.py}, \texttt{core/security.py}, \texttt{dependencies/auth\_deps.py}) --- \texttt{POST /auth/register}, \texttt{POST /auth/login}, \texttt{PATCH /auth/\{username\}/role}, \texttt{GET /users/me}, \texttt{GET /users}, \texttt{DELETE /users/\{id\}}; password hashing, token creation and verification, and the role dependencies.
+    \item \textbf{Shop} (\texttt{routers/product.py}, \texttt{wishlist.py}, \texttt{cart.py}, \texttt{order.py}, \texttt{feedback.py}) --- catalogue and bestsellers, wishlist and cart with interaction logging, orders with stock reservation (\texttt{services/inventory\_service.py}), and ratings.
+    \item \textbf{Recommendation} (\texttt{routers/recommendation.py}, \texttt{services/recommendation\_service.py}, \texttt{services/session\_rerank.py}, \texttt{services/online\_eval\_service.py}) --- \texttt{GET /predict/\{user\_id\}}: reads the active model's recommendations, re-ranks them, and logs impressions.
+    \item \textbf{Dashboard} (\texttt{routers/dashboard.py}, \texttt{services/sales\_service.py}) --- sales summaries, daily aggregation, and monthly/yearly closing.
+    \item \textbf{AI pipeline} (\texttt{routers/hm\_ai.py}, \texttt{services/hm\_pipeline\_service.py}) --- configuration, trigger and status, Kaggle push/poll/download, safety gate, import of catalogue and recommendations, metrics, error analysis, EDA reports, and the daily scheduler.
+\end{itemize}
+
+\subsubsection{Data Flow Through the System}
+\label{sec:rerank}
+The data flow from the dataset to the buyer's screen has four stages:
+\begin{enumerate}
+    \item \textbf{Offline training} --- the pipeline on Kaggle reads the fixed H\&M dataset (plus the exported web orders), trains the Random Forest, and writes recommendations, catalogue, and metrics to a run directory.
+    \item \textbf{Import} --- the backend imports the catalogue into \texttt{products} and the recommendations of the buyers linked to an H\&M customer into \texttt{user\_recommendations}, and marks the run as the active model version.
+    \item \textbf{Serving} --- \texttt{GET /predict/\{user\_id\}} reads the precomputed list and re-ranks it with the buyer's latest interactions (Algorithm~\ref{algo:stage2_rerank}, Figure~\ref{fig:rerank_sequence}). The Random Forest is not executed during the request.
+    \item \textbf{Feedback} --- views, wishlist and cart events are stored as interactions (used immediately), orders are stored with their items (used by the next training run and by the online evaluation), and returned recommendation lists are logged as impressions.
+\end{enumerate}
+
+\begin{algorithm}[H]
+\small
+\SetAlgoLined
+\DontPrintSemicolon
+\KwIn{Buyer $u$, pre-scored candidates $\{(i, \hat{p}(u, i))\}$ of the active model version, interaction stream $\mathcal{E}_u$, target $K$}
+\KwOut{Ordered recommendation list $R_u$}
+$\text{Anchors} \leftarrow \text{Dictionary}(\text{default}=0.0)$\;
+\For{event $e \in \mathcal{E}_u$, newest first, at most 50 events}{
+    $\Delta t \leftarrow$ age of $e$ in days\;
+    \If{$\Delta t \le 30$}{$\text{Anchors}[e.\text{article}] \mathrel{+}= \omega(\tau_e) \cdot 2^{-\Delta t / 3.0}$\;}
+}
+$\text{Disliked} \leftarrow$ articles rated $\le 2$ stars by $u$; $\text{Blocked} \leftarrow$ articles bought by $u$ $\cup$ Disliked\;
+\If{Anchors and Blocked are empty}{\Return the first $K$ pre-scored candidates\;}
+Pool $\leftarrow$ pre-scored candidates $\cup$ (score 0) all active articles with the same product code as a positive anchor and the 20 best-selling active articles of the same product type and index group\;
+\For{$(i, s) \in$ Pool with $i \notin$ Blocked, $\text{Anchors}[i] \le 0$, $i$ active}{
+    $\text{boost} \leftarrow \sum_{a} \text{Anchors}[a] \cdot \operatorname{Sim}(i, a)$\;
+    $\text{penalty} \leftarrow 0.5 \cdot |\{d \in \text{Disliked} : \operatorname{code}(d) = \operatorname{code}(i)\}|$\;
+    $\text{final}(i) \leftarrow s + 0.25 \cdot \text{boost} - \text{penalty} + \text{tie}(i)$ \quad // tie $= 0.02 \cdot$ relative weekly sales if $s = 0$\;
+}
+\Return the $K$ highest-scoring articles, at most one colour per product code\;
+\caption{Request-time session re-ranking with exponential half-life decay}
+\label{algo:stage2_rerank}
+\end{algorithm}
+Event weights are $\omega(\text{view}) = 1.0$, $\omega(\text{cart}) = 2.5$, $\omega(\text{wishlist}) = 3.0$, $\omega(\text{remove from cart}) = -1.0$, and $\omega(\text{remove from wishlist}) = -2.0$. The similarity $\operatorname{Sim}(i, a)$ is $1.0$ for the same product code, $0.35$ for the same product type and index group, $0.15$ for the same product group, and $0$ otherwise.
+
+\textbf{Three levels of Top-$K$.} The model is \emph{evaluated} at $K = 12$ (MAP@12), the pipeline \emph{exports} up to 50 ranked articles per customer, and the homepage \emph{shows} the top 12 of the re-ranked list (\texttt{k=12}). The number shown can be changed without retraining (\textit{Adjust Top-$n$}).
+
+\textbf{Latency measurement.}
+\label{sec:latency}
+The script \texttt{scripts/bench/bench\_predict.py} copies the project database, then calls \texttt{GET /predict/\{user\_id\}?k=12} in-process with FastAPI's \texttt{TestClient} (no network, no browser) using each buyer's own JWT. On the development machine (Intel Core i5-12450H, 16 GB RAM, Windows, Python 3.11), 200 calls for the 2 buyers that have recommendations took 65.7 ms at the median, 93.2 ms at the 95th percentile, and 100.8 ms at the 99th percentile. The measurement covers authentication, reading the precomputed list, re-ranking, impression logging, and JSON serialization; it does not cover network transfer or rendering, and the number of users is very small.
+
+\subsubsection{Testing and Input Validation}
+\label{sec:testing}
+The backend has 34 automated tests (\texttt{backend/tests}, pytest), all passing; they run on a temporary SQLite database and a temporary run directory, so they never touch the project data. The frontend passes TypeScript type-checking (\texttt{npm run typecheck}).
+{\small\renewcommand{\arraystretch}{1.2}
+\begin{xltabular}{\textwidth}{|p{3.7cm}|c|X|}
+\hline
+\rowcolor{gray!20} \textbf{Group} & \textbf{Tests} & \textbf{What is checked} \\ \hline
+\endfirsthead
+\hline
+\rowcolor{gray!20} \textbf{Group} & \textbf{Tests} & \textbf{What is checked} \\ \hline
+\endhead
+Authentication and authorization & 7 & wrong password (401), duplicate username, missing token (401), Buyer blocked from Admin and Data Science endpoints (403), Data Scientist allowed on \texttt{/ai} but not on Admin endpoints, Buyer cannot create products, \texttt{/predict} and ratings only for the user or an Admin \\ \hline
+Input validation & 7 & missing registration fields, malformed product id, product without price, empty order, quantity $\le 0$, out-of-range pipeline configuration (422), hidden products excluded from the catalogue \\ \hline
+Orders, stock, and sales & 8 & ordering a hidden product, VND total, cancelled orders excluded from revenue (two dashboards), cart does not reserve stock, order over stock rejected (409), cancelling returns stock and reopening deducts it, catalogue import keeps Admin edits and deletions \\ \hline
+Recommendation and online evaluation & 2 & re-ranking follows views and excludes purchased items; purchased items that had been recommended are counted, repeated page loads are not \\ \hline
+ML pipeline & 10 & AP@12 and NDCG@12 against hand-computed values, MAP averaging, history strictly before the cutoff, labels from the correct week, features unchanged when future data are added, cold-start customers still get candidates, fixed customer sample, web orders keep their time gaps \\ \hline
+\caption{Automated tests by group (34 in total).}\label{tab:tests}\\
+\end{xltabular}}
+Input handling in the API relies on Pydantic schemas (type and range checks, HTTP 422), explicit business checks in the services (HTTP 404, 409, 422), and role dependencies (HTTP 401, 403).
+
+\subsubsection{Inventory and Sales Consistency}
+Stock and sales are kept consistent with the orders as they arrive:
+\begin{itemize}
+    \item The cart only checks that the requested quantity is available; stock is deducted when the order is placed, with a conditional update so that two simultaneous orders cannot drive the stock below zero.
+    \item Cancelling an order returns its items to stock; reopening a cancelled order deducts them again if enough stock remains.
+    \item Revenue on the dashboard excludes cancelled orders. Today's figures are computed on request; earlier days are aggregated into \texttt{sales\_daily} by a background thread every 10 minutes, and finished months and years are closed into \texttt{sales\_periods}.
+    \item Deleting a product hides it (\texttt{is\_active = false}) instead of removing the row, because order lines reference it.
+\end{itemize}

@@ -7,8 +7,9 @@ import { Notice } from '@/components/common/Notice';
 import { StatCard } from '@/components/common/StatCard';
 import { Bar } from '@/components/common/Gradient';
 import { tableBody, tableHead } from '@/components/common/table';
-import { apiService, type MetricSet, type ModelMetrics, type ModelRun } from '@/services/api';
+import { apiService, type MetricSet, type ModelMetrics, type ModelRun, type OnlineMetrics } from '@/services/api';
 import { errorMessage, formatDateTime, formatMetric, formatNumber, MISSING } from '@/lib/format';
+import { useAutoRefresh } from '@/lib/useAutoRefresh';
 
 const KPIS: Array<{ key: keyof MetricSet; label: string; icon: typeof Target }> = [
   { key: 'map12', label: 'MAP@12', icon: Target },
@@ -149,11 +150,72 @@ export function ModelMetricsPage() {
         </Panel>
       </div>
 
+      <OnlineMetricsPanel />
+
       <Panel>
         <PanelTitle>Lịch sử lần chạy</PanelTitle>
         <RunsTable runs={data?.runs ?? []} />
       </Panel>
     </Container>
+  );
+}
+
+const percent = (value?: number | null) => (value == null ? MISSING : `${(value * 100).toFixed(1)}%`);
+
+/** Gợi ý trên đơn mua thật của web — tự cập nhật khi Buyer xem gợi ý và đặt hàng. */
+function OnlineMetricsPanel() {
+  const [online, setOnline] = useState<OnlineMetrics | null>(null);
+  const [error, setError] = useState('');
+
+  useAutoRefresh(() => {
+    apiService.getOnlineMetrics(30)
+      .then((d) => { setOnline(d); setError(''); })
+      .catch((err) => setError(errorMessage(err, 'Không tải được số liệu đơn web')));
+  });
+
+  const days = online?.daily.slice(-14) ?? [];
+  const dayMax = Math.max(1, ...days.map((d) => d.purchased_items));
+  const cards = [
+    { label: 'Món đã mua từng được gợi ý', value: percent(online?.hit_rate), icon: Target,
+      badge: online ? `${online.purchased_items_recommended}/${online.purchased_items} món` : undefined },
+    { label: 'Đơn có món được gợi ý', value: percent(online?.order_hit_rate), icon: Crosshair,
+      badge: online ? `${online.orders_with_recommended_item}/${online.orders} đơn` : undefined },
+    { label: 'Gợi ý dẫn tới mua', value: percent(online?.conversion_rate), icon: Gauge,
+      badge: online ? `${formatNumber(online.recommended_pairs)} cặp khách–món` : undefined },
+    { label: 'Người mua nhận gợi ý', value: formatNumber(online?.buyers_reached), icon: Activity,
+      badge: online ? `${formatNumber(online.impressions)} lượt hiển thị` : undefined },
+  ];
+
+  return (
+    <Panel className="mb-6">
+      <PanelTitle icon={Activity}>Đánh giá trên đơn mua thật của web ({online?.window_days ?? 30} ngày)</PanelTitle>
+      {error && <Notice tone="destructive" className="mb-4">{error}</Notice>}
+      <div className="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {cards.map((c, i) => (
+          <StatCard key={c.label} icon={c.icon} label={c.label} value={c.value} index={i} badge={c.badge} badgeTone="info" />
+        ))}
+      </div>
+      {days.length > 0 ? (
+        <div className="space-y-1.5">
+          {days.map((d) => (
+            <div key={d.day} className="flex items-center gap-3 text-[13px]">
+              <span className="w-24 shrink-0 text-muted-foreground">{d.day}</span>
+              <div className="relative h-4 flex-1 overflow-hidden rounded bg-muted">
+                <div className="absolute inset-y-0 left-0 bg-[#DCCFD2]" style={{ width: `${(d.purchased_items / dayMax) * 100}%` }} />
+                <div className="absolute inset-y-0 left-0 bg-[#FF7A3D]" style={{ width: `${(d.recommended / dayMax) * 100}%` }} />
+              </div>
+              <span className="w-20 shrink-0 text-right font-semibold">{d.recommended}/{d.purchased_items} món</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">{MISSING} Chưa có đơn mua trên web trong khoảng thời gian này.</p>
+      )}
+      <p className="mt-4 rounded-lg bg-muted px-3 py-2 text-[13px] text-muted-foreground">
+        Một món đã mua được tính là "từng được gợi ý" nếu nó xuất hiện trong danh sách gợi ý của chính người mua trong {online?.attribution_days ?? 7} ngày trước khi đặt.
+        Số liệu này đo trên web, tách biệt với MAP@12 offline trên dữ liệu H&M. Cam: món từng được gợi ý · xám: tổng món đã mua.
+      </p>
+    </Panel>
   );
 }
 

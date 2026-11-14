@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { CalendarDays, CircleDollarSign, Heart, MessageSquare, Package, ShoppingBag, Users } from 'lucide-react';
 import { Badge } from '@/app/components/ui/badge';
 import { Container, PageHeader, Panel, PanelTitle } from '@/components/common/Page';
@@ -7,6 +7,7 @@ import { StatCard } from '@/components/common/StatCard';
 import { tableBody, tableHead } from '@/components/common/table';
 import { apiService, type DashboardMetrics, type SalesStats, type SalesSummary } from '@/services/api';
 import { errorMessage, formatDateTime, formatNumber, formatPrice, MISSING } from '@/lib/format';
+import { useAutoRefresh } from '@/lib/useAutoRefresh';
 
 /** Màn 14 · Dashboard quản trị. Thiếu số → `—`. */
 export function DashboardPage() {
@@ -14,10 +15,13 @@ export function DashboardPage() {
   const [sales, setSales] = useState<SalesSummary | null>(null);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    apiService.getDashboardMetrics().then(setMetrics).catch((err) => setError(errorMessage(err, 'Không tải được dashboard')));
+  // Tự tải lại định kỳ để đơn mới / đơn hủy hiện lên mà không cần F5
+  useAutoRefresh(() => {
+    apiService.getDashboardMetrics()
+      .then((data) => { setMetrics(data); setError(''); })
+      .catch((err) => setError(errorMessage(err, 'Không tải được dashboard')));
     apiService.getSalesSummary().then(setSales).catch((err) => setError(errorMessage(err, 'Không tải được doanh số')));
-  }, []);
+  });
 
   const s = metrics?.summary;
   const stats = [

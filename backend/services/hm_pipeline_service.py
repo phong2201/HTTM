@@ -61,9 +61,10 @@ DEFAULT_CONFIG = {
     "n_estimators": 200,
     "max_depth": 12,
     "min_samples_leaf": 5,
+    "catalog_size": 2000,        # số sản phẩm bán chạy tuần cuối đưa lên web (cộng thêm các món được gợi ý)
 }
 PIPELINE_KEYS = ["runner", "subset", "customer_frac", "weeks", "train_weeks", "candidates_per_customer", "neg_pos_ratio",
-                 "n_estimators", "max_depth", "min_samples_leaf", "top_n"]
+                 "n_estimators", "max_depth", "min_samples_leaf", "top_n", "catalog_size"]
 
 
 def to_vnd(normalized_price: float) -> float:
@@ -502,19 +503,30 @@ class PipelineService:
                     shutil.copyfile(src, PRODUCT_IMAGES_DIR / f"{aid}.jpg")
                 has_image = (PRODUCT_IMAGES_DIR / f"{aid}.jpg").exists()
                 pid = product_id_for(aid)
-                product = existing.get(pid) or Product(id=pid, article_id=aid, quantity_in_stock=100)
-                product.product_code = f"{int(row['product_code']):07d}" if row.get("product_code") else aid[:7]
-                product.prod_name = row["prod_name"] or aid
-                product.product_type_name = row["product_type_name"] or None
-                product.product_group_name = row["product_group_name"] or None
-                product.colour_group_name = row["colour_group_name"] or None
-                product.graphical_appearance_name = row["graphical_appearance_name"] or None
-                product.index_group_name = row["index_group_name"] or None
-                product.detail_desc = row["detail_desc"] or None
-                product.price = to_vnd(float(row["price"] or 0))
+                image_url = f"{settings.PUBLIC_BASE_URL}/images/hm/{aid}.jpg" if has_image else None
+                product = existing.get(pid)
+                if product is None:
+                    # Sản phẩm mới → lấy toàn bộ thông tin từ catalog H&M
+                    product = Product(id=pid, article_id=aid, quantity_in_stock=100, is_active=True)
+                    product.product_code = f"{int(row['product_code']):07d}" if row.get("product_code") else aid[:7]
+                    product.prod_name = row["prod_name"] or aid
+                    product.product_type_name = row["product_type_name"] or None
+                    product.product_group_name = row["product_group_name"] or None
+                    product.colour_group_name = row["colour_group_name"] or None
+                    product.graphical_appearance_name = row["graphical_appearance_name"] or None
+                    product.index_group_name = row["index_group_name"] or None
+                    product.detail_desc = row["detail_desc"] or None
+                    product.price = to_vnd(float(row["price"] or 0))
+                    product.image_url = image_url
+                else:
+                    # Sản phẩm đã có: giữ nguyên tên, thuộc tính, giá, tồn kho và trạng thái ẩn/xóa do Admin chỉnh.
+                    # Chỉ bổ sung mã sản phẩm / ảnh nếu đang thiếu.
+                    if not product.product_code:
+                        product.product_code = f"{int(row['product_code']):07d}" if row.get("product_code") else aid[:7]
+                    if not product.image_url and image_url:
+                        product.image_url = image_url
+                # Doanh số tuần lấy từ dữ liệu H&M của lần chạy (dùng cho tái xếp hạng & mục bán chạy)
                 product.sales_last_week = int(float(row.get("sales_1w") or 0))
-                product.image_url = f"{settings.PUBLIC_BASE_URL}/images/hm/{aid}.jpg" if has_image else None
-                product.is_active = True
                 db.add(product)
                 count += 1
         db.flush()

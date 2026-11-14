@@ -1,0 +1,42 @@
+\section{Kết luận}
+
+\subsection{Tổng kết}
+HUB là hệ thống thương mại điện tử thời trang toàn ngăn xếp có hệ gợi ý học máy. Hệ thống kết hợp pipeline gợi ý hai giai đoạn huấn luyện trên dữ liệu mua hàng thật của H\&M, cửa hàng web cho người mua, giao diện quản trị và giao diện khoa học dữ liệu để đánh giá và huấn luyện lại mô hình, đặt sau cơ chế xác thực JWT và phân quyền theo vai trò.
+
+Hệ thống được xây dựng quanh bốn ý tưởng. Thứ nhất, dùng \textbf{dữ liệu thật}: mô hình được huấn luyện và đánh giá trên bộ dữ liệu H\&M (tổng cộng 31.8 triệu giao dịch), trong đó lần huấn luyện đọc 24 tuần cuối (7.5 triệu giao dịch) và huấn luyện rừng trên 810,366 cặp ứng viên đã lấy mẫu, chia nghiêm ngặt theo thời gian và chỉ tính đặc trưng từ quá khứ. Thứ hai, \textbf{Random Forest xếp hạng một tập ứng viên nhỏ và phù hợp}: năm kênh truy hồi thu hẹp 105,542 sản phẩm còn tối đa 100 ứng viên mỗi khách, và rừng xếp hạng chúng bằng 32 đặc trưng, đạt MAP@12 = 0.03106 trên tuần xác thực và 0.03193 trên tuần kiểm thử, cao hơn baseline mạnh nhất 25.4\% và 25.5\%. Thứ ba, gợi ý \textbf{phản ứng theo phiên hiện tại}: thao tác xem, yêu thích và giỏ hàng xếp lại danh sách tính sẵn ngay lập tức với chu kỳ bán rã 3 ngày. Thứ tư, hệ thống \textbf{vận hành được}: huấn luyện chạy trên Kaggle từ giao diện web hoặc theo lịch hằng ngày, cổng an toàn ngăn mô hình kém hơn được đưa vào phục vụ, và đơn hàng, tồn kho, doanh số được cập nhật cho quản trị viên ngay khi phát sinh.
+
+Toàn bộ hệ thống --- frontend React, backend FastAPI, cơ sở dữ liệu SQLite và pipeline huấn luyện --- khởi động bằng \texttt{npm run dev} sau khi tạo môi trường conda \texttt{hub}.
+
+\subsection{Điểm mạnh}
+\begin{itemize}
+    \item \textbf{Đánh giá trên dữ liệu thật, kiểm soát rò rỉ.} Tuần xác thực và kiểm thử được tách theo thời gian, mọi đặc trưng chỉ tính từ dữ liệu trước mốc cắt, và một kiểm thử tự động bảo đảm việc thêm dữ liệu tương lai không làm đổi đặc trưng.
+    \item \textbf{Cải thiện rõ so với baseline.} Random Forest tăng MAP@12 thêm 25.4\% (xác thực) và 25.5\% (kiểm thử) so với baseline mua lại, và 370.3\% / 265.0\% so với baseline bán chạy.
+    \item \textbf{Cá nhân hóa thời gian thực không cần huấn luyện lại.} Lớp tái xếp hạng theo phiên điều chỉnh gợi ý theo thao tác mới nhất của người mua và cho người mua mới có gợi ý sau vài lượt xem.
+    \item \textbf{Huấn luyện tách rời và tái lập được.} Phần huấn luyện nặng chạy trên Kaggle; backend chỉ đẩy, hỏi trạng thái và nạp kết quả. Hạt giống cố định giúp kết quả tái lập được, và backend bị gián đoạn sẽ tự theo dõi tiếp sau khi khởi động lại.
+    \item \textbf{Cổng an toàn và lịch sử lần chạy.} Mô hình thấp hơn baseline mạnh hơn không được triển khai tự động, và mọi lần chạy đều được lưu kèm cấu hình và độ đo.
+    \item \textbf{Hành vi được kiểm thử.} 34 kiểm thử tự động ở backend bao phủ xác thực và phân quyền, kiểm tra đầu vào, đơn hàng và tồn kho, gợi ý, và pipeline học máy (độ đo và chống rò rỉ).
+    \item \textbf{Vận hành nhất quán.} Tồn kho được giữ khi đặt hàng và hoàn lại khi hủy, doanh thu không tính đơn hủy, các trang quản trị tự tải lại mỗi 30 giây, và chỉnh sửa sản phẩm của quản trị viên không bị ghi đè khi nạp danh mục sau.
+    \item \textbf{Đánh giá trên web.} Mọi danh sách gợi ý được phục vụ đều được ghi lại, nên có thể đo tỷ lệ sản phẩm mua trên web từng được gợi ý dựa trên đơn hàng thật.
+\end{itemize}
+
+\subsection{Hạn chế}
+\begin{itemize}
+    \item \textbf{Độ bao phủ ứng viên giới hạn độ chính xác.} Tập ứng viên chỉ chứa 9.43\% lượt mua thực tế của tuần xác thực, nên phần lớn lượt mua không thể được xếp hạng.
+    \item \textbf{Khởi đầu lạnh.} Khách chưa có lịch sử chỉ đạt MAP@12 = 0.00942.
+    \item \textbf{Dữ liệu tĩnh.} Dữ liệu H\&M kết thúc ngày 22/09/2020 và không thay đổi; đơn web được dời về cuối dữ liệu và chỉ dùng để tạo gợi ý, nên huấn luyện lại không làm đổi độ đo ngoại tuyến.
+    \item \textbf{Chưa đánh giá ngoại tuyến lớp tái xếp hạng.} Dữ liệu H\&M không có lượt xem hay sự kiện giỏ hàng, nên hiệu quả của tái xếp hạng chỉ đo được qua đánh giá trên web, và kết quả phụ thuộc lưu lượng truy cập.
+    \item \textbf{Đánh giá trên web còn gần đúng.} Một lượt hiển thị nghĩa là API đã trả sản phẩm, không xác nhận người mua thực sự thấy nó trên màn hình.
+    \item \textbf{Giá ước lượng và danh mục một phần.} Giá VND là ước lượng từ giá chuẩn hóa, và danh mục web chỉ chứa một phần danh mục H\&M (11,240 sản phẩm ở lần chạy hiện tại).
+    \item \textbf{Mẫu đo độ trễ nhỏ.} P95 của \texttt{/predict} mới được đo trong cùng tiến trình cho 2 người mua có gợi ý; hành vi khi có nhiều người dùng đồng thời chưa được đo.
+    \item \textbf{Bộ lập lịch đơn tiến trình.} Bộ lập lịch huấn luyện và trạng thái lần chạy nằm trong tiến trình backend và một tệp JSON, nên chỉ nên chạy một backend tại một thời điểm.
+\end{itemize}
+
+\subsection{Hướng cải tiến}
+\begin{itemize}
+    \item \textbf{Truy hồi tốt hơn.} Truy hồi học được như mô hình hai tháp kết hợp tìm kiếm láng giềng gần đúng, hoặc lọc cộng tác trên đồ thị (ví dụ LightGCN), có thể nâng độ bao phủ ứng viên --- yếu tố đang giới hạn bộ xếp hạng.
+    \item \textbf{Bộ xếp hạng mạnh hơn.} Cây tăng cường gradient (ví dụ LightGBM với mục tiêu xếp hạng) thường được dùng cho bài toán xếp hạng ứng viên kiểu này và có thể so sánh với Random Forest trên cùng cách chia dữ liệu.
+    \item \textbf{Đặc trưng ảnh và văn bản.} Biểu diễn nhúng của ảnh và mô tả sản phẩm có thể giúp khách khởi đầu lạnh và sản phẩm mới.
+    \item \textbf{Kiểm thử tải.} Đo \texttt{/predict} với nhiều người dùng đồng thời qua mạng và đặt ngưỡng nghiệm thu cho NFR-07.
+    \item \textbf{Đánh giá A/B có đo lường.} So sánh danh sách tính sẵn có và không có tái xếp hạng theo phiên trên lưu lượng web thật dựa vào nhật ký lượt hiển thị.
+    \item \textbf{Khám phá.} Bandit theo ngữ cảnh (ví dụ LinUCB, Thompson Sampling) có thể cân bằng giữa sở thích đã biết và bộ sưu tập mới theo mùa.
+\end{itemize}

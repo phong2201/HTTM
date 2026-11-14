@@ -67,6 +67,8 @@ async def delete_product_logic(product_id: UUID, db: Session):
             detail=f"Sản phẩm với ID {product_id} không tồn tại"
         )
 
-    db.delete(product)
+    # Xóa mềm: giữ bản ghi vì order_items tham chiếu sản phẩm (ondelete=RESTRICT) và để lần nạp
+    # catalog H&M sau không tạo lại sản phẩm Admin đã xóa. Sản phẩm ẩn không hiện ở danh sách, không mua được.
+    product.is_active = False
     db.commit()
     return {"message": "Đã xóa sản phẩm"}

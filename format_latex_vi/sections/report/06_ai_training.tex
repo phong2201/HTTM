@@ -1,0 +1,195 @@
+\section{Huấn luyện AI}
+
+\subsection{Lựa chọn mô hình}
+HUB dùng \textbf{bộ phân loại Random Forest} của scikit-learn \cite{pedregosa2011scikit} cho giai đoạn xếp hạng. Với mỗi cặp ứng viên, mô hình cho một điểm --- đầu ra lớp dương của \texttt{predict\_proba} --- và các ứng viên của mỗi khách được sắp theo điểm này. Do lớp âm được lấy mẫu khi huấn luyện, điểm chỉ dùng để xếp hạng, không phải xác suất đã hiệu chỉnh. Random Forest được chọn vì bốn lý do thực tế:
+\begin{itemize}
+    \item \textbf{Phù hợp với đặc trưng dạng bảng không đồng nhất.} 32 đặc trưng gồm số đếm, độ gần, giá, thứ hạng, mã danh mục và cờ nhị phân. Cây xử lý được các đặc trưng này và tương tác giữa chúng mà không cần chuẩn hóa hay tự tạo đặc trưng kết hợp, và có thể dùng trực tiếp mã danh mục.
+    \item \textbf{Ổn định, ít cần tinh chỉnh.} Bagging và chọn ngẫu nhiên đặc trưng giảm quá khớp, và mô hình hoạt động khá tốt với cấu hình mặc định ngoài độ sâu và kích thước lá.
+    \item \textbf{Huấn luyện song song trên CPU.} Các cây độc lập nên việc huấn luyện dùng mọi lõi CPU của kernel Kaggle (\texttt{n\_jobs = -1}) mà không cần GPU.
+    \item \textbf{Có sẵn độ quan trọng đặc trưng.} Độ quan trọng dựa trên độ tạp chất cho cái nhìn toàn cục về yếu tố chi phối thứ hạng, hiển thị ở trang Phân tích lỗi.
+\end{itemize}
+
+\subsection{Siêu tham số}
+{\small\renewcommand{\arraystretch}{1.2}
+\begin{xltabular}{\textwidth}{|l|l|X|}
+\hline
+\rowcolor{gray!20} \textbf{Tham số} & \textbf{Giá trị} & \textbf{Lý do} \\ \hline
+\endfirsthead
+\hline
+\rowcolor{gray!20} \textbf{Tham số} & \textbf{Giá trị} & \textbf{Lý do} \\ \hline
+\endhead
+\texttt{n\_estimators} & 200 & Cân bằng giữa độ ổn định của điểm trung bình và thời gian huấn luyện \\ \hline
+\texttt{max\_depth} & 12 & Hạn chế quá khớp; cấu hình được ở trang Lịch chạy \\ \hline
+\texttt{min\_samples\_leaf} & 5 & Tránh lá chỉ mô tả vài cặp \\ \hline
+\texttt{max\_features} & \texttt{sqrt} (mặc định) & Xét $\lfloor\sqrt{32}\rfloor = 5$ đặc trưng mỗi phép chia \\ \hline
+\texttt{criterion} / \texttt{bootstrap} & \texttt{gini} / \texttt{True} (mặc định) & Random Forest tiêu chuẩn \\ \hline
+\texttt{random\_state} & 42 & Cùng dữ liệu và cấu hình cho cùng mô hình và độ đo \\ \hline
+\texttt{n\_jobs} & $-1$ & Dùng mọi lõi CPU \\ \hline
+Tỷ lệ mẫu âm & 1:5 & Giữ lớp dương đủ rõ mà không cần trọng số lớp (Mục~\ref{sec:imbalance}) \\ \hline
+Số ứng viên mỗi khách & 100 & Giới hạn trên của truy hồi giai đoạn 1 \\ \hline
+Cửa sổ đặc trưng / tuần nhãn & 16 tuần / 6 tuần & Chỉ dùng hành vi gần đây; nhiều dòng huấn luyện hơn \\ \hline
+Số gợi ý xuất ra & 50 mỗi khách & Cho phép đổi Top-$n$ hiển thị trên web mà không cần huấn luyện lại \\ \hline
+Kích thước danh mục & 10,000 & Sản phẩm bán chạy nhất tuần cuối đưa lên danh mục web, cộng mọi sản phẩm được gợi ý \\ \hline
+\caption{Cấu hình Random Forest và pipeline của lần chạy dùng trong báo cáo.}\label{tab:hyperparameters}\\
+\end{xltabular}}
+
+\subsection{Quy trình huấn luyện}
+
+\subsubsection{Các bước huấn luyện}
+Trình tự huấn luyện, hiện thực trong \texttt{data\_scientist/hm\_pipeline/hub\_pipeline.py}, gồm các bước sau (Hình~\ref{fig:ml_pipeline}):
+\begin{enumerate}
+    \item \textbf{Nạp dữ liệu và chia theo thời gian} --- đọc ngày giao dịch, xác định tuần kiểm thử, tuần xác thực và sáu tuần nhãn huấn luyện, rồi chỉ đọc giao dịch từ 16 tuần trước tuần nhãn đầu tiên trở đi (7,516,884 dòng) cùng \texttt{articles.csv} và \texttt{customers.csv}; vẽ các biểu đồ EDA trên dữ liệu gốc.
+    \item \textbf{Sinh ứng viên} --- với mỗi tuần nhãn, tạo tối đa 100 ứng viên cho mỗi khách mua trong tuần đó bằng năm kênh (Thuật toán~\ref{algo:stage1_retrieval}).
+    \item \textbf{Tạo đặc trưng và lấy mẫu} --- tính 32 đặc trưng từ lịch sử trước mỗi tuần, gán nhãn các cặp, giữ mọi cặp dương và 5 cặp âm cho mỗi cặp dương (810,366 dòng huấn luyện từ 35,200,197 ứng viên).
+    \item \textbf{Huấn luyện mô hình} --- huấn luyện \texttt{RandomForestClassifier} với cấu hình ở Bảng~\ref{tab:hyperparameters}.
+    \item \textbf{Đánh giá} --- chấm điểm ứng viên của tuần xác thực và kiểm thử, tính MAP@12, Recall@12, Precision@12, NDCG@12 và độ bao phủ ứng viên cho mô hình và hai baseline, tính phân tích lỗi; đánh dấu lần chạy \texttt{written} nếu MAP@12 trên tập xác thực không thấp hơn baseline mạnh hơn, ngược lại \texttt{worse\_than\_baseline}.
+    \item \textbf{Xuất kết quả} --- tạo ứng viên cho 300 khách hoạt động nhiều nhất trong 16 tuần cuối và các khách đã liên kết với tài khoản người mua (nối thêm đơn web của họ vào cuối dữ liệu), giữ 50 món đầu cho mỗi khách, và ghi \texttt{recommendations.csv}, \texttt{catalog.csv}, ảnh, \texttt{summary.json}, \texttt{error\_analysis.json}, \texttt{insights.json}.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  st/.style={draw=blue!50,fill=blue!5,rounded corners=3pt,font=\scriptsize,align=center,text width=3.2cm,minimum height=1.5cm},
+  be/.style={draw=orange!70,fill=orange!8,rounded corners=3pt,font=\scriptsize,align=center,text width=3.2cm,minimum height=1.5cm},
+  arr/.style={-latex,black!60}]
+\node[font=\footnotesize\bfseries,text=blue!60!black] at (7.8,1.6) {Trên Kaggle (\texttt{hub\_pipeline.py}, cấu hình do backend chèn vào)};
+\node[st] (s1) at (0,0) {\textbf{1. Nạp và chia dữ liệu}\\đọc 24 tuần (7.5 triệu giao dịch); 6 tuần nhãn, val, test};
+\node[st] (s2) at (5.2,0) {\textbf{2. Ứng viên}\\5 kênh, $\le$100 mỗi khách};
+\node[st] (s3) at (10.4,0) {\textbf{3. Đặc trưng + lấy mẫu}\\32 đặc trưng từ 16 tuần trước mốc cắt; 1:5 $\rightarrow$ 810,366 dòng};
+\node[st] (s4) at (15.6,0) {\textbf{4. Random Forest}\\200 cây, sâu 12, lá 5; không lưu mô hình};
+\node[st] (s5) at (15.6,-2.4) {\textbf{5. Đánh giá}\\MAP@12 val/test so với BL1, BL2; phân tích lỗi};
+\node[st] (s6) at (10.4,-2.4) {\textbf{6. Xuất kết quả}\\50 gợi ý mỗi khách, danh mục, ảnh, \texttt{summary.json}};
+\node[be] (g) at (5.2,-2.4) {\textbf{Backend: cổng an toàn}\\MAP@12 val $\ge$ max(BL1, BL2)?};
+\node[be] (i) at (0,-2.4) {\textbf{Backend: nạp kết quả}\\\texttt{products}, \texttt{user\_recommendations}, phiên bản đang dùng};
+\draw[arr] (s1) -- (s2); \draw[arr] (s2) -- (s3); \draw[arr] (s3) -- (s4); \draw[arr] (s4) -- (s5);
+\draw[arr] (s5) -- (s6); \draw[arr] (s6) -- node[font=\scriptsize,above]{tải về} (g);
+\draw[arr] (g) -- node[font=\scriptsize,above]{đạt} (i);
+\draw[arr] (g.south) -- ++(0,-0.45) node[font=\scriptsize,below,align=center]{không đạt: giữ bản cũ, chờ\\\textit{Vẫn ghi đè} / \textit{Giữ bản cũ}};
+\end{tikzpicture}}
+\caption{Quy trình huấn luyện của \texttt{run\_20261114\_030759}: thực thi trên Kaggle, cổng an toàn và nạp vào ứng dụng web.}
+\label{fig:ml_pipeline}
+\end{figure}
+
+\subsubsection{Huấn luyện lại theo yêu cầu và cổng kiểm soát an toàn}
+Nhà khoa học dữ liệu (và quản trị viên) có thể kích hoạt huấn luyện bất cứ lúc nào ở trang Lịch chạy, và bộ lập lịch nền tự kích hoạt hằng ngày, mặc định lúc 02:00. Backend trả lời ngay và chạy tác vụ trong luồng nền: đẩy script lên Kaggle, hỏi trạng thái mỗi 30 giây, tải kết quả và nạp vào. Do dữ liệu H\&M và hạt giống ngẫu nhiên cố định, huấn luyện lại với cùng cấu hình cho cùng độ đo (các lần chạy \texttt{run\_20261022\_091936}, \texttt{run\_20261022\_150442} và \texttt{run\_20261106\_135131} có kết quả giống hệt nhau); một lần huấn luyện lại làm thay đổi gợi ý của người mua thông qua các đơn web mới của họ.
+
+Trước khi nạp, backend áp dụng \textbf{cổng kiểm soát suy giảm mô hình}:
+\begin{equation}
+    \Delta \operatorname{MAP} = \operatorname{MAP}@12_{\text{val}}(\mathcal{M}_{\text{mới}}) - \max\big(\operatorname{MAP}@12_{\text{val}}(\text{BL1}),\, \operatorname{MAP}@12_{\text{val}}(\text{BL2})\big)
+\end{equation}
+Nếu $\Delta \operatorname{MAP} \ge 0$, lần chạy được nạp tự động. Ngược lại, không có gì được nạp, gợi ý hiện tại tiếp tục được phục vụ, và trang Lịch chạy yêu cầu nhà khoa học dữ liệu chọn \textit{Vẫn ghi đè} hoặc \textit{Giữ bản cũ}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{04_ds_training_schedule.png}
+    \caption{Trang Lịch chạy với cấu hình của \texttt{run\_20261114\_030759}. Ảnh được chụp trên một bản sao của hệ thống đã tắt lịch hằng ngày để không kích hoạt huấn luyện.}
+    \label{fig:ui_ds_schedule}
+\end{figure}
+
+\subsection{Giải thích mô hình bằng độ quan trọng đặc trưng và phân tích lỗi}
+\label{sec:explain}
+HUB giải thích mô hình ở mức toàn cục thay vì từng gợi ý. Bảng~\ref{tab:feature_importance} liệt kê tám đặc trưng quan trọng nhất của rừng đã huấn luyện (mức giảm độ tạp chất trung bình). Các tín hiệu mạnh nhất là khách mua lại cùng sản phẩm gần đây đến mức nào, sản phẩm bán chạy ra sao trong tuần cuối, và khách đã mua màu khác của cùng sản phẩm hay chưa.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{|c|l|l|r|}
+\hline
+\rowcolor{gray!20} \textbf{Hạng} & \textbf{Đặc trưng} & \textbf{Ý nghĩa} & \textbf{Độ quan trọng} \\ \hline
+1 & \texttt{ca\_days\_since} & số ngày từ lần cuối $u$ mua $i$ & 0.197 \\ \hline
+2 & \texttt{a\_cnt\_1w} & lượng bán của $i$ trong tuần cuối & 0.124 \\ \hline
+3 & \texttt{c\_code\_cnt} & số lần $u$ mua cùng mã sản phẩm với $i$ & 0.093 \\ \hline
+4 & \texttt{src\_samecode} & được kênh cùng mã đề xuất & 0.063 \\ \hline
+5 & \texttt{ca\_cnt} & số lần $u$ mua $i$ & 0.057 \\ \hline
+6 & \texttt{c\_days\_since\_last} & số ngày từ lần mua cuối của $u$ & 0.055 \\ \hline
+7 & \texttt{a\_days\_since\_first} & số ngày từ lần bán đầu của $i$ trong cửa sổ & 0.047 \\ \hline
+8 & \texttt{src\_repurchase} & được kênh mua lại đề xuất & 0.040 \\ \hline
+\end{tabular}
+\caption{Tám đặc trưng quan trọng nhất của \texttt{run\_20261114\_030759}.}
+\label{tab:feature_importance}
+\end{table}
+
+Trang Phân tích lỗi bổ sung các độ đo theo nhóm khách hàng (Bảng~\ref{tab:sliced_error_matrix}) và theo nhóm sản phẩm. Trên tuần xác thực, \textit{Garment Lower body} có recall cao nhất (8.03\%), còn \textit{Accessories} thấp nhất trong các nhóm lớn (0.88\%).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{03_ds_error_analysis.png}
+    \caption{Trang Phân tích lỗi.}
+    \label{fig:ui_ds_errors}
+\end{figure}
+
+\subsection{Độ đo đánh giá}
+Mô hình được đánh giá bằng độ đo chính thức của cuộc thi, \textbf{MAP@12}, trên tuần xác thực (09--15/09/2020) và tuần kiểm thử được giữ riêng (16--22/09/2020), với tập khách có mua trong tuần đó (72,019 khách ở tuần xác thực):
+\begin{equation}
+    \operatorname{MAP}@12 = \frac{1}{|U|} \sum_{u \in U} \frac{1}{\min(12, |Y_u|)} \sum_{k=1}^{12} P_u(k) \cdot \mathbb{I}(r_k \in Y_u), \qquad P_u(k) = \frac{1}{k}\sum_{j=1}^{k} \mathbb{I}(r_j \in Y_u)
+\end{equation}
+trong đó $Y_u$ là tập sản phẩm $u$ mua trong tuần và $r_k$ là sản phẩm ở hạng $k$. Các độ đo phụ gồm \textbf{Recall@12} ($|\text{trúng}| / |Y_u|$), \textbf{Precision@12} ($|\text{trúng}| / 12$), \textbf{NDCG@12} (lợi ích có chiết khấu theo vị trí với độ liên quan nhị phân) và \textbf{độ bao phủ ứng viên} (tỷ lệ lượt mua nằm trong tập ứng viên). Hai baseline được đánh giá cùng cách: \textbf{BL1} gợi ý cho mọi người 12 sản phẩm bán chạy nhất tuần cuối, \textbf{BL2} gợi ý cho mỗi khách các sản phẩm họ mua gần nhất, bổ sung bằng BL1.
+
+\begin{table}[H]
+\centering
+\setstretch{1.2}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|l|c|c|c|c|c|r|}
+\hline
+\rowcolor{gray!20} \textbf{Mô hình} & \textbf{Tuần} & \textbf{MAP@12} & \textbf{NDCG@12} & \textbf{Recall@12} & \textbf{Prec@12} & \textbf{Mức tăng MAP@12} \\ \hline
+BL1: bán chạy trong tuần & Val & 0.00660 & 0.01260 & 0.02091 & 0.00493 & --- \\
+ & Test & 0.00875 & 0.01576 & 0.02550 & 0.00591 & --- \\ \hline
+BL2: mua lại gần nhất & Val & 0.02477 & 0.03515 & 0.04766 & 0.00926 & +275.1\% so với BL1 \\
+ & Test & 0.02545 & 0.03632 & 0.05097 & 0.00966 & +190.9\% so với BL1 \\ \hline
+\textbf{HUB Random Forest} & Val & \textbf{0.03106} & \textbf{0.04556} & \textbf{0.06400} & \textbf{0.01271} & \textbf{+370.3\% so với BL1; +25.4\% so với BL2} \\
+ & Test & \textbf{0.03193} & \textbf{0.04702} & \textbf{0.06741} & \textbf{0.01323} & \textbf{+265.0\% so với BL1; +25.5\% so với BL2} \\ \hline
+\end{tabular}}
+\caption{Đánh giá ngoại tuyến của \texttt{run\_20261114\_030759}. Lớp tái xếp hạng theo phiên không được tính, vì nó dùng tương tác web vốn không có trong dữ liệu H\&M.}
+\label{tab:benchmark_results}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{|l|c|r|c|c|}
+\hline
+\rowcolor{gray!20} \textbf{Nhóm khách hàng} & \textbf{Giao dịch trong 16 tuần lịch sử} & \textbf{Số khách} & \textbf{MAP@12} & \textbf{Recall@12} \\ \hline
+Khởi đầu lạnh & 0 & 15,967 & 0.00942 & 0.02679 \\ \hline
+Thỉnh thoảng mua & 1--2 & 6,586 & 0.04145 & 0.07062 \\ \hline
+Mua thường xuyên & 3--10 & 22,556 & 0.03655 & 0.07371 \\ \hline
+Mua sắm tích cực & $> 10$ & 26,910 & 0.03676 & 0.07632 \\ \hline
+\end{tabular}
+\caption{MAP@12 theo nhóm khách hàng trên tuần xác thực.}
+\label{tab:sliced_error_matrix}
+\end{table}
+Khách khởi đầu lạnh (22.2\% số khách của tuần xác thực) chỉ đạt MAP@12 = 0.00942, vì các kênh mua lại, cùng mã và mua kèm không tạo được ứng viên khi thiếu lịch sử; nhóm này dựa vào các kênh bán chạy và, trên website, vào tái xếp hạng theo phiên.
+
+\textbf{Đánh giá trên đơn web.} Ngoài độ đo ngoại tuyến, trang Model metrics báo cáo trong 30 ngày gần nhất: tỷ lệ sản phẩm đã mua từng được \texttt{/predict} trả về cho chính người mua trong 7 ngày trước khi đặt (tỷ lệ món trúng gợi ý), tỷ lệ đơn chứa sản phẩm như vậy, tỷ lệ cặp người mua--sản phẩm được gợi ý rồi được mua, cùng số người mua và lượt hiển thị. Các số liệu này phụ thuộc lưu lượng thật trên web. Tại thời điểm viết báo cáo, việc ghi lượt hiển thị bắt đầu từ ngày 13/11/2026 (giờ UTC) và đã ghi 22 lượt hiển thị của 1 người mua, trong khi 4 đơn web (8 sản phẩm) của 30 ngày gần nhất đều được đặt trước thời điểm bắt đầu ghi. Vì vậy chưa có lượt mua nào gắn được với một gợi ý đã ghi, và độ đo trên web được báo cáo là chưa có số liệu thay vì bằng 0.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{02_ds_model_metrics.png}
+    \caption{Trang Model metrics.}
+    \label{fig:ui_ds_model}
+\end{figure}
+
+\subsection{Vòng đời phiên bản mô hình}
+Mỗi lần chạy được nạp trở thành một dòng trong \texttt{model\_versions} với nhãn là mã lần chạy; chỉ một phiên bản đang hoạt động, và \texttt{/predict} chỉ đọc gợi ý của phiên bản đó. Lịch sử lần chạy được lưu trong \texttt{runs.json} và hiển thị ở trang Model metrics. Bảng~\ref{tab:run_history} liệt kê các lần chạy đã ghi nhận của dự án. MAP@12 tăng khi dùng nhiều dữ liệu huấn luyện hơn, nhưng bảng này không phải thí nghiệm loại trừ từng yếu tố: lần chạy cuối đổi cùng lúc cửa sổ lịch sử (8 $\rightarrow$ 16 tuần) và số tuần nhãn (3 $\rightarrow$ 6), nên không tách được tác động riêng của từng thay đổi; chênh lệch giữa \texttt{run\_20261022\_085122} và \texttt{run\_20261022\_090401} đến từ thay đổi cách sinh ứng viên giữa hai lần chạy chứ không từ cấu hình trong bảng.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{|l|c|c|c|r|c|c|}
+\hline
+\rowcolor{gray!20} \textbf{Lần chạy} & \textbf{Phạm vi} & \textbf{Tuần lịch sử} & \textbf{Tuần nhãn} & \textbf{Dòng train} & \textbf{MAP@12 val} & \textbf{MAP@12 test} \\ \hline
+\texttt{run\_20261022\_022914} & mẫu 10\% & 4 & 1 & 7,386 & 0.02770 & 0.02904 \\ \hline
+\texttt{run\_20261022\_085122} & toàn bộ & 8 & 1 & 89,886 & 0.02961 & 0.03031 \\ \hline
+\texttt{run\_20261022\_090401} & toàn bộ & 8 & 1 & 136,458 & 0.02987 & 0.03098 \\ \hline
+\texttt{run\_20261022\_091936} & toàn bộ & 8 & 3 & 398,166 & 0.03014 & 0.03104 \\ \hline
+\textbf{\texttt{run\_20261114\_030759}} & toàn bộ & 16 & 6 & 810,366 & \textbf{0.03106} & \textbf{0.03193} \\ \hline
+\end{tabular}}
+\caption{Các lần huấn luyện đã ghi nhận (các lần chạy sau với cấu hình của \texttt{run\_20261022\_091936} cho kết quả giống hệt).}
+\label{tab:run_history}
+\end{table}
+
+Số gợi ý hiển thị cho mỗi người mua có thể đổi sau đó (\textit{Điều chỉnh Top-$n$}, tối đa 50 món đã xuất cho mỗi khách) mà không cần huấn luyện lại: backend ghi lại \texttt{user\_recommendations} của phiên bản đang dùng từ \texttt{recommendations.csv} của nó.

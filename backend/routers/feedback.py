@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Depends, BackgroundTasks, status
 from sqlalchemy.orm import Session
 from database import get_db
+from dependencies.auth_deps import ensure_self_or_admin, get_current_user
+from models.user_model import User
 from schemas.feedback_schema import FeedbackResponse, FeedbackCreate, FeedbackUpdate
 from services import feedback_service
 from typing import List
@@ -12,13 +14,14 @@ router = APIRouter(prefix="/feedback", tags=["Product Feedback"])
 async def create_feedback(
     user_id: UUID, 
     feedback_in: FeedbackCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """
     API gửi đánh giá sản phẩm (1-5 sao).
-    Nếu đã đánh giá rồi, hệ thống sẽ cập nhật lại điểm mới.
+    Nếu đã đánh giá rồi, hệ thống sẽ cập nhật lại điểm mới. Chỉ chính người dùng (hoặc Admin) được gửi.
     """
-    # Sử dụng trực tiếp user_id từ tham số thay vì current_user.id
+    ensure_self_or_admin(user_id, current_user)
     return await feedback_service.submit_feedback_logic(
         user_id, 
         feedback_in.product_id, 
@@ -30,9 +33,11 @@ async def create_feedback(
 @router.get("/user/{user_id}", response_model=List[FeedbackResponse])
 async def get_feedbacks_by_user(
     user_id: UUID,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    """Lấy toàn bộ lịch sử đánh giá của một User cụ thể"""
+    """Lấy toàn bộ lịch sử đánh giá của một User cụ thể (chính người đó hoặc Admin)"""
+    ensure_self_or_admin(user_id, current_user)
     return await feedback_service.get_user_feedbacks_logic(user_id, db)
 
 
@@ -50,9 +55,11 @@ async def update_feedback(
     user_id: UUID,
     product_id: UUID,
     feedback_in: FeedbackUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """API cập nhật số sao (rank) cho một đánh giá đã tồn tại."""
+    ensure_self_or_admin(user_id, current_user)
     return await feedback_service.update_feedback_logic(user_id, product_id, feedback_in.rank, db)
 
 
@@ -60,7 +67,9 @@ async def update_feedback(
 async def delete_feedback(
     user_id: UUID,
     product_id: UUID,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """API xóa vĩnh viễn một đánh giá."""
+    ensure_self_or_admin(user_id, current_user)
     return await feedback_service.delete_feedback_logic(user_id, product_id, db)

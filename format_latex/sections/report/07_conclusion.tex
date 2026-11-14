@@ -1,0 +1,42 @@
+\section{Conclusion}
+
+\subsection{Summary}
+HUB is a full-stack fashion e-commerce system with a machine learning recommender. It combines a two-stage recommendation pipeline trained on real H\&M purchase data, a web shop for buyers, an administration interface, and a data science interface for evaluating and retraining the model, behind JWT authentication and role-based access control.
+
+The system is built around four ideas. First, it uses \textbf{real data}: the model is trained and evaluated on the H\&M dataset (31.8 million transactions in total), of which the training run reads the last 24 weeks (7.5 million transactions) and fits the forest on 810,366 sampled candidate pairs, with a strict temporal split and features computed only from the past. Second, the \textbf{Random Forest ranks a small, relevant candidate set}: five retrieval channels reduce 105,542 articles to at most 100 candidates per customer, and the forest ranks them with 32 features, reaching MAP@12 = 0.03106 on the validation week and 0.03193 on the test week, 25.4\% and 25.5\% above the strongest baseline. Third, recommendations \textbf{react to the current session}: views, wishlist and cart actions re-rank the precomputed list immediately with a 3-day half-life. Fourth, the system is \textbf{operable}: training runs on Kaggle from the web interface or on a daily schedule, a safety gate keeps a weaker model out of service, and orders, stock, and sales are updated for the Admin as they happen.
+
+The full stack --- React frontend, FastAPI backend, SQLite database, and the training pipeline --- starts with \texttt{npm run dev} after creating the \texttt{hub} conda environment.
+
+\subsection{Strengths}
+\begin{itemize}
+    \item \textbf{Evaluation on real data with leakage control.} Validation and test weeks are held out by time, every feature is computed from data before the cutoff, and an automated test checks that adding future data does not change the features.
+    \item \textbf{Clear improvement over baselines.} The Random Forest improves MAP@12 by 25.4\% (validation) and 25.5\% (test) over the repurchase baseline and by 370.3\% / 265.0\% over the bestseller baseline.
+    \item \textbf{Real-time personalization without retraining.} The session re-ranking adapts recommendations to the buyer's latest actions and gives new buyers recommendations after a few views.
+    \item \textbf{Offloaded and reproducible training.} Heavy training runs on Kaggle; the backend only pushes, polls, and imports. A fixed seed makes runs reproducible, and an interrupted backend resumes monitoring after restart.
+    \item \textbf{Safety gate and run history.} A model below the stronger baseline is not deployed automatically, and every run is kept with its configuration and metrics.
+    \item \textbf{Tested behaviour.} 34 automated backend tests cover authentication and authorization, input validation, orders and stock, recommendations, and the ML pipeline (metrics and leakage).
+    \item \textbf{Consistent operations.} Stock is reserved at order time and returned on cancellation, revenue excludes cancelled orders, Admin pages refresh every 30 seconds, and Admin edits to products survive later catalogue imports.
+    \item \textbf{Online evaluation.} Every served recommendation list is logged, so the share of web purchases that had been recommended can be measured on real orders.
+\end{itemize}
+
+\subsection{Limitations}
+\begin{itemize}
+    \item \textbf{Candidate recall bounds accuracy.} The candidates contain only 9.43\% of the actual validation-week purchases, so most purchases cannot be ranked at all.
+    \item \textbf{Cold start.} Customers without history reach only MAP@12 = 0.00942.
+    \item \textbf{Static dataset.} The H\&M data end on 22 September 2020 and do not change; web orders are shifted to the end of the data and are only used to generate recommendations, so retraining does not change the offline metrics.
+    \item \textbf{Session re-ranking is not evaluated offline.} The H\&M data contain no views or cart events, so the effect of re-ranking can only be measured through the online evaluation, whose results depend on web traffic.
+    \item \textbf{Approximate online evaluation.} An impression means that the API returned the product, not that the buyer saw it on screen.
+    \item \textbf{Estimated prices and partial catalogue.} Prices in VND are an estimate from normalized prices, and the web catalogue contains only part of the H\&M catalogue (11,240 articles in the current run).
+    \item \textbf{Small latency sample.} The P95 latency of \texttt{/predict} was measured in-process for only 2 buyers with recommendations; behaviour under many concurrent users has not been measured.
+    \item \textbf{Single-process scheduler.} The training scheduler and the run state live in the backend process and a JSON file, so only one backend instance should run at a time.
+\end{itemize}
+
+\subsection{Possible Improvements}
+\begin{itemize}
+    \item \textbf{Better retrieval.} Learned retrieval such as two-tower models with approximate nearest neighbour search, or graph-based collaborative filtering (e.g. LightGCN), could raise candidate recall, which currently limits the ranker.
+    \item \textbf{Stronger rankers.} Gradient-boosted trees (e.g. LightGBM with a ranking objective) are commonly used for this kind of candidate ranking and could be compared with the Random Forest on the same split.
+    \item \textbf{Image and text features.} Embeddings of product images and descriptions could help with cold-start customers and new articles.
+    \item \textbf{Load testing.} Measure \texttt{/predict} under concurrent users over the network and set an acceptance threshold for NFR-07.
+    \item \textbf{Measured A/B evaluation.} Compare the precomputed list with and without session re-ranking on real web traffic using the impression log.
+    \item \textbf{Exploration.} Contextual bandits (e.g. LinUCB, Thompson Sampling) could balance known preferences with new seasonal collections.
+\end{itemize}

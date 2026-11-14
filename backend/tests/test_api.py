@@ -113,3 +113,155 @@ def test_doanh_so_khong_tinh_don_huy(client, tokens, products):
     cancelled = client.get("/dashboard/sales", headers=tokens["admin"]).json()["today"]
     assert cancelled["revenue"] == before["revenue"]
     assert cancelled["cancelled_orders"] == before["cancelled_orders"] + 1
+
+
+def test_tong_doanh_thu_dashboard_khong_tinh_don_huy(client, tokens, products):
+    before = client.get("/dashboard/metrics", headers=tokens["admin"]).json()["summary"]["revenue"]
+    r = client.post("/orders", headers=tokens["buyer"], json={"items": [{"product_id": products["0108775044"], "quantity": 1}]})
+    client.patch(f"/orders/{r.json()['id']}/status?status_value=3", headers=tokens["admin"])   # hủy
+    after = client.get("/dashboard/metrics", headers=tokens["admin"]).json()["summary"]["revenue"]
+    assert after == before
+
+
+# ---------------------------------------------------------------- tồn kho
+
+def _new_product(stock: int) -> str:
+    import uuid
+    from database import SessionLocal
+    from models.product_model import Product
+    db = SessionLocal()
+    try:
+        p = Product(id=uuid.uuid4(), article_id=None, prod_name="Kho test", price=100000,
+                    is_active=True, quantity_in_stock=stock, sales_last_week=0)
+        db.add(p)
+        db.commit()
+        return str(p.id)
+    finally:
+        db.close()
+
+
+def _stock(client, pid: str) -> int:
+    import uuid
+    from database import SessionLocal
+    from models.product_model import Product
+    db = SessionLocal()
+    try:
+        return db.get(Product, uuid.UUID(pid)).quantity_in_stock
+    finally:
+        db.close()
+
+
+def test_gio_hang_khong_tru_kho_dat_hang_moi_tru(client, tokens):
+    pid = _new_product(3)
+    assert client.post("/cart", headers=tokens["buyer"], json={"product_id": pid, "quantity": 2}).status_code == 201
+    assert _stock(client, pid) == 3                                   # giỏ hàng không giữ hàng
+    assert client.post("/cart", headers=tokens["buyer"], json={"product_id": pid, "quantity": 2}).status_code == 409  # 2+2 > 3
+    client.delete(f"/cart/{pid}", headers=tokens["buyer"])
+    assert _stock(client, pid) == 3
+
+    r = client.post("/orders", headers=tokens["buyer"], json={"items": [{"product_id": pid, "quantity": 2}]})
+    assert r.status_code == 201
+    assert _stock(client, pid) == 1                                   # đặt hàng mới trừ kho
+
+
+def test_dat_qua_ton_kho_bi_tu_choi(client, tokens):
+    pid = _new_product(1)
+    r = client.post("/orders", headers=tokens["buyer"], json={"items": [{"product_id": pid, "quantity": 2}]})
+    assert r.status_code == 409
+    assert _stock(client, pid) == 1
+
+
+def test_huy_don_hoan_kho_mo_lai_tru_kho(client, tokens):
+    pid = _new_product(2)
+    order_id = client.post("/orders", headers=tokens["buyer"], json={"items": [{"product_id": pid, "quantity": 2}]}).json()["id"]
+    assert _stock(client, pid) == 0
+    client.patch(f"/orders/{order_id}/status?status_value=3", headers=tokens["admin"])   # hủy
+    assert _stock(client, pid) == 2
+    client.patch(f"/orders/{order_id}/status?status_value=3", headers=tokens["admin"])   # hủy lần 2: không hoàn thêm
+    assert _stock(client, pid) == 2
+    client.patch(f"/orders/{order_id}/status?status_value=0", headers=tokens["admin"])   # mở lại
+    assert _stock(client, pid) == 0
+
+
+# ---------------------------------------------------------------- nạp catalog không ghi đè chỉnh sửa của Admin
+
+def test_nap_catalog_giu_chinh_sua_va_xoa_cua_admin(client, tokens, tmp_path):
+    import csv
+    from database import SessionLocal
+    from models.product_model import Product
+    from services.hm_pipeline_service import pipeline, product_id_for
+
+    cols = ["article_id", "product_code", "prod_name", "product_type_name", "product_group_name", "colour_group_name",
+            "graphical_appearance_name", "index_group_name", "detail_desc", "price", "sales_1w"]
+    rows = [["0999000001", "0999000", "Goc A", "Top", "Garment Upper body", "Black", "Solid", "Ladieswear", "", "0.02", "5"],
+            ["0999000002", "0999000", "Goc B", "Top", "Garment Upper body", "White", "Solid", "Ladieswear", "", "0.02", "7"]]
+
+    def import_catalog(sales: str):
+        for r in rows:
+            r[-1] = sales
+        with open(tmp_path / "catalog.csv", "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(cols)
+            w.writerows(rows)
+        db = SessionLocal()
+        try:
+            pipeline._import_catalog(db, tmp_path)
+            db.commit()
+        finally:
+            db.close()
+
+    import_catalog("5")
+    a, b = str(product_id_for("0999000001")), str(product_id_for("0999000002"))
+    assert client.put(f"/products/{a}", headers=tokens["admin"], json={"prod_name": "Admin sua", "price": 123000}).status_code == 200
+    assert client.delete(f"/products/{b}", headers=tokens["admin"]).status_code == 200
+
+    import_catalog("9")                                               # lần nạp run kế tiếp
+    db = SessionLocal()
+    try:
+        pa, pb = db.get(Product, product_id_for("0999000001")), db.get(Product, product_id_for("0999000002"))
+        assert (pa.prod_name, pa.price) == ("Admin sua", 123000)      # giữ chỉnh sửa của Admin
+        assert pa.sales_last_week == 9                                # số liệu H&M vẫn được cập nhật
+        assert pb.is_active is False                                  # sản phẩm đã xóa không hiện lại
+    finally:
+        db.close()
+
+
+# ---------------------------------------------------------------- đánh giá gợi ý trên đơn web
+
+def test_danh_gia_online_tinh_mon_mua_tung_duoc_goi_y(client, tokens, products):
+    client.post("/auth/register", json={"username": "t_online", "email": "online@test.local", "password": "123456"})
+    buyer = {"Authorization": "Bearer " + client.post(
+        "/auth/login", data={"username": "t_online", "password": "123456"}).json()["access_token"]}
+    me = client.get("/users/me", headers=buyer).json()["id"]
+    metrics = lambda: client.get("/ai/metrics/online", headers=tokens["ds"]).json()  # noqa: E731
+    assert client.get("/ai/metrics/online", headers=buyer).status_code == 403
+
+    before = metrics()
+    client.get(f"/products/{products['0108775015']}", headers=buyer)                 # xem → gợi ý màu 044
+    ids = [r["product_id"] for r in client.get(f"/predict/{me}?k=5", headers=buyer).json()]
+    assert products["0108775044"] in ids
+    shown = metrics()["impressions"]
+    assert shown == before["impressions"] + len(ids)
+    client.get(f"/predict/{me}?k=5", headers=buyer)                                   # tải lại trang: không đếm trùng
+    assert metrics()["impressions"] == shown
+
+    for aid in ("0108775044", "0110065001"):                                         # 1 món được gợi ý, 1 món không
+        assert client.post("/orders", headers=buyer, json={"items": [{"product_id": products[aid], "quantity": 1}]}).status_code == 201
+    after = metrics()
+    assert after["purchased_items"] == before["purchased_items"] + 2
+    assert after["purchased_items_recommended"] == before["purchased_items_recommended"] + 1
+    assert after["orders_with_recommended_item"] == before["orders_with_recommended_item"] + 1
+
+
+# ---------------------------------------------------------------- endpoint theo user_id phải là chính chủ
+
+def test_predict_va_feedback_chi_cho_chinh_chu(client, tokens, products):
+    buyer = client.get("/users/me", headers=tokens["buyer"]).json()["id"]
+    ds = client.get("/users/me", headers=tokens["ds"]).json()["id"]
+    assert client.get(f"/predict/{buyer}").status_code == 401                          # không token
+    assert client.get(f"/predict/{buyer}", headers=tokens["ds"]).status_code == 403    # người khác
+    assert client.get(f"/predict/{buyer}", headers=tokens["admin"]).status_code == 200  # Admin được xem
+    body = {"product_id": products["0108775015"], "rank": 1}
+    assert client.post(f"/feedback/{ds}", headers=tokens["buyer"], json=body).status_code == 403
+    assert client.post(f"/feedback/{buyer}", json=body).status_code == 401
+    assert client.post(f"/feedback/{buyer}", headers=tokens["buyer"], json=body).status_code == 201

@@ -1,0 +1,75 @@
+\section{Giới thiệu}
+
+\subsection{Mục đích của website}
+Website được xây dựng nhằm tạo một hệ thống thương mại điện tử thời trang thông minh, gợi ý cho mỗi khách hàng những sản phẩm họ có khả năng mua tiếp theo cao nhất, bằng kỹ thuật học máy, cụ thể là mô hình \textbf{Random Forest} dùng làm bộ xếp hạng.
+
+Các nhà bán lẻ thời trang có hàng chục nghìn mặt hàng, trong khi mỗi khách hàng chỉ mua một vài trong số đó. Không có cá nhân hóa, khách hàng phải tự tìm trong danh mục lớn và cửa hàng hiển thị cùng một danh sách sản phẩm phổ biến cho mọi người. Một hệ thống gợi ý tự động học từ lịch sử mua hàng có thể hiển thị cho mỗi khách một danh sách ngắn và phù hợp.
+
+Đồ án sử dụng bộ dữ liệu \textit{H\&M Personalized Fashion Recommendations} trên Kaggle \cite{hmkaggle2022}, gồm lịch sử mua hàng thật của khách hàng H\&M từ 20/09/2018 đến 22/09/2020: 31,788,324 giao dịch, bảng khách hàng gồm 1,371,980 khách (trong đó 1,362,281 khách có ít nhất một lần mua) và 105,542 sản phẩm. Bài toán theo đúng cuộc thi: với mỗi khách hàng, dự đoán 12 sản phẩm họ sẽ mua trong tuần tiếp theo, đánh giá bằng MAP@12.
+
+Các mục đích chính của website gồm:
+\begin{itemize}
+    \item \textbf{Gợi ý cá nhân hóa:} Hiển thị cho mỗi người mua danh sách 12 sản phẩm do mô hình Random Forest xếp hạng, huấn luyện trên lịch sử mua hàng thật của H\&M, và điều chỉnh ngay danh sách này theo sản phẩm người mua vừa xem, lưu yêu thích hoặc thêm vào giỏ.
+    \item \textbf{Ứng dụng Random Forest:} Dùng Random Forest làm giai đoạn xếp hạng của hệ gợi ý hai giai đoạn, trên 32 đặc trưng mô tả khách hàng, sản phẩm và các tương tác trước đó giữa hai bên.
+    \item \textbf{Luồng mua sắm hoàn chỉnh:} Cung cấp một website thương mại điện tử hoạt động được (danh mục, chi tiết sản phẩm, yêu thích, giỏ hàng, thanh toán, lịch sử đơn hàng) để gợi ý được sử dụng trong bối cảnh thực tế.
+    \item \textbf{Phân tích dữ liệu và giám sát mô hình:} Trình bày phân tích khám phá dữ liệu, độ đo ngoại tuyến so với baseline, phân tích lỗi theo nhóm khách hàng và đánh giá gợi ý trên đơn mua thật của web.
+    \item \textbf{Vận hành và tái huấn luyện:} Cho phép huấn luyện lại trên Kaggle từ giao diện web hoặc theo lịch hằng ngày, với cổng kiểm soát an toàn ngăn mô hình kém hơn thay thế mô hình hiện tại.
+\end{itemize}
+
+\subsection{Phạm vi}
+Website phục vụ ba nhóm người dùng. Mỗi nhóm sử dụng hệ thống cho một mục đích khác nhau và backend giới hạn mỗi nhóm trong các chức năng của mình.
+
+\subsubsection{Người mua}
+Người mua là khách hàng cuối của cửa hàng. Họ duyệt và tìm kiếm danh mục, xem chi tiết sản phẩm, đánh giá sản phẩm, lưu danh sách yêu thích, thêm sản phẩm vào giỏ, đặt hàng thanh toán khi nhận hàng và theo dõi lịch sử đơn hàng. Trên trang chủ, họ nhận danh sách 12 gợi ý cá nhân hóa, được xếp lại theo thời gian thực dựa trên các thao tác gần nhất trong phiên. Người mua mới chưa có lịch sử vẫn nhận được gợi ý dựa trên sản phẩm họ xem và danh sách bán chạy trong tuần.
+
+\subsubsection{Quản trị viên}
+Quản trị viên vận hành cửa hàng. Họ quản lý tài khoản và vai trò, thêm, sửa và ẩn sản phẩm, theo dõi mọi đơn hàng và chuyển trạng thái đơn (chờ xử lý, đang giao, hoàn thành, đã hủy), đồng thời theo dõi doanh thu trên bảng điều khiển tự cập nhật khi có đơn mới. Tồn kho bị trừ khi đặt hàng và được hoàn lại khi hủy đơn.
+
+\subsubsection{Nhà khoa học dữ liệu}
+Nhà khoa học dữ liệu là người dùng chính của phần học máy. Họ khảo sát dữ liệu qua các biểu đồ EDA, so sánh Random Forest với hai baseline theo MAP@12, NDCG@12, Recall@12 và Precision@12, phân tích lỗi theo nhóm khách hàng và nhóm sản phẩm, theo dõi đánh giá trên đơn mua thật của web, cấu hình huấn luyện (cửa sổ dữ liệu, số cây, độ sâu, số ứng viên, kích thước danh mục), kích hoạt huấn luyện trên Kaggle và quyết định khi mô hình mới không vượt qua cổng kiểm soát an toàn.
+
+\subsection{Yêu cầu}
+\label{sec:requirements}
+
+\subsubsection{Yêu cầu chức năng}
+{\small\renewcommand{\arraystretch}{1.2}
+\begin{xltabular}{\textwidth}{|c|l|X|c|}
+\hline
+\rowcolor{gray!20} \textbf{Mã} & \textbf{Tác nhân} & \textbf{Yêu cầu} & \textbf{Use case} \\ \hline
+\endfirsthead
+\hline
+\rowcolor{gray!20} \textbf{Mã} & \textbf{Tác nhân} & \textbf{Yêu cầu} & \textbf{Use case} \\ \hline
+\endhead
+FR-01 & Mọi vai trò & Đăng ký làm người mua và đăng nhập theo vai trò đã chọn; chỉ truy cập được chức năng của vai trò đó. & UC-01, UC-02 \\ \hline
+FR-02 & Người mua & Duyệt, tìm kiếm, lọc danh mục; xem chi tiết sản phẩm. & UC-03 \\ \hline
+FR-03 & Người mua & Thêm sản phẩm vào yêu thích, giỏ hàng và đánh giá 1--5 sao; mọi thao tác xem, yêu thích, giỏ hàng được ghi kèm thời điểm. & UC-03 \\ \hline
+FR-04 & Người mua & Xem 12 gợi ý cá nhân hóa trên trang chủ, do Random Forest xếp hạng và được xếp lại theo thao tác gần nhất trong phiên. & UC-04 \\ \hline
+FR-05 & Người mua & Đặt hàng thanh toán khi nhận hàng; đơn bị từ chối nếu có sản phẩm không đủ hàng. & UC-05 \\ \hline
+FR-06 & Quản trị viên & Quản lý người dùng và vai trò, thêm, sửa, ẩn sản phẩm và đổi trạng thái đơn. & UC-06, UC-09 \\ \hline
+FR-07 & Quản trị viên & Theo dõi doanh thu hôm nay, tháng này, năm nay, không tính đơn đã hủy. & UC-06 \\ \hline
+FR-08 & Nhà KHDL & Xem EDA, độ đo ngoại tuyến so với baseline, phân tích lỗi và đánh giá trên đơn web. & UC-08 \\ \hline
+FR-09 & Nhà KHDL & Cấu hình và kích hoạt huấn luyện trên Kaggle (hoặc theo lịch hằng ngày) và quyết định với lần chạy không qua cổng an toàn. & UC-07 \\ \hline
+\caption{Yêu cầu chức năng.}\label{tab:fr}\\
+\end{xltabular}}
+
+\subsubsection{Yêu cầu phi chức năng}
+Mỗi yêu cầu phi chức năng có một tiêu chí nghiệm thu kiểm tra được và bằng chứng dùng để kiểm tra (danh sách kiểm thử tự động ở Mục~\ref{sec:testing}).
+{\small\renewcommand{\arraystretch}{1.2}
+\begin{xltabular}{\textwidth}{|c|p{2.6cm}|X|X|}
+\hline
+\rowcolor{gray!20} \textbf{Mã} & \textbf{Chất lượng} & \textbf{Tiêu chí nghiệm thu} & \textbf{Bằng chứng (trạng thái)} \\ \hline
+\endfirsthead
+\hline
+\rowcolor{gray!20} \textbf{Mã} & \textbf{Chất lượng} & \textbf{Tiêu chí nghiệm thu} & \textbf{Bằng chứng (trạng thái)} \\ \hline
+\endhead
+NFR-01 & Dữ liệu thật & Huấn luyện và đánh giá ngoại tuyến chỉ dùng bộ dữ liệu H\&M; không có dòng mô phỏng. & Pipeline chỉ đọc các tệp Kaggle; đơn web chỉ dùng để tạo gợi ý (đạt). \\ \hline
+NFR-02 & Không rò rỉ theo thời gian & Mọi đặc trưng của một tuần nhãn chỉ tính từ giao dịch trước mốc cắt. & Kiểm thử \texttt{test\_history\_chi\_lay\_truoc\_cutoff}, \texttt{test\_feature\_khong\_doi\_khi\_them\_du\_lieu\_tuong\_lai} (qua). \\ \hline
+NFR-03 & Chất lượng mô hình & Lần chạy chỉ được triển khai tự động nếu MAP@12 trên tập xác thực $\ge$ baseline mạnh hơn. & Cổng an toàn trong backend; lần chạy hiện tại: 0.03106 so với 0.02477 (đạt). \\ \hline
+NFR-04 & Tái lập & Cùng cấu hình trên cùng dữ liệu cho cùng độ đo. & Hạt giống cố định 42; ba lần chạy cùng cấu hình cho độ đo giống hệt (đạt). \\ \hline
+NFR-05 & Bảo mật & Mật khẩu lưu dạng băm bcrypt; điểm cuối được bảo vệ trả 401 khi thiếu token và 403 khi sai vai trò; điểm cuối theo người dùng chỉ cho chính người đó hoặc quản trị viên. & Bảy kiểm thử xác thực và phân quyền (qua). \\ \hline
+NFR-06 & Nhất quán dữ liệu & Đơn hàng được lưu đầy đủ hoặc không lưu; tồn kho không bao giờ âm; hủy đơn hoàn kho; doanh thu không tính đơn hủy. & Tám kiểm thử đơn hàng, tồn kho, doanh số (qua). \\ \hline
+NFR-07 & Độ phản hồi & P95 của \texttt{GET /predict/\{user\_id\}?k=12} dưới [CẦN BỔ SUNG: ngưỡng P95 do nhóm đặt]. & Đo trong tiến trình: P95 = 93.2 ms (Mục~\ref{sec:latency}); chờ ngưỡng để nghiệm thu. \\ \hline
+NFR-08 & Dữ liệu cập nhật & Bảng doanh số và danh sách đơn của quản trị viên hiển thị đơn mới trong vòng 30 giây mà không cần tải lại trang. & Tự tải lại mỗi 30 giây và khi quay lại thẻ (đã hiện thực; kiểm bằng typecheck, chưa có kiểm thử UI tự động). \\ \hline
+NFR-09 & Tách huấn luyện & Việc huấn luyện không chạy trong tiến trình máy chủ web. & Huấn luyện chạy trên Kaggle (hoặc tiến trình cục bộ riêng); backend chỉ đẩy, hỏi trạng thái và nạp kết quả (đạt). \\ \hline
+\caption{Yêu cầu phi chức năng và tiêu chí nghiệm thu.}\label{tab:nfr}\\
+\end{xltabular}}

@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { NativeSelect } from '@/components/common/Field';
 import { EmptyState, EMPTY } from '@/components/common/EmptyState';
 import { OrderCard } from '@/components/common/OrderCard';
 import { ORDER_STATUSES, orderStatusValue } from '@/components/common/OrderStatus';
 import { apiService, type OrderResponse } from '@/services/api';
 import { errorMessage } from '@/lib/format';
+import { useAutoRefresh } from '@/lib/useAutoRefresh';
 import { TabToolbar, type AdminTabProps } from './shared';
 
 const TIME_PERIODS = [
@@ -22,11 +23,11 @@ export function OrdersTab({ reloadKey, tabBar, onSuccess, onError }: AdminTabPro
   const [timePeriod, setTimePeriod] = useState('');
   const [category, setCategory] = useState('');
 
-  useEffect(() => {
+  // Tự tải lại định kỳ để đơn mới của Buyer hiện ngay trong danh sách
+  useAutoRefresh(() => {
     apiService.getAllOrders()
       .then((data) => setOrders([...data].sort((a, b) => b.order_date.localeCompare(a.order_date))))
       .catch((err) => onError(errorMessage(err, 'Không tải được đơn hàng')));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadKey]);
 
   const categories = useMemo(

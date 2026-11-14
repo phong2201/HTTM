@@ -14,7 +14,7 @@ from routers import auth, product, wishlist, cart, order, dashboard, user
 from routers import recommendation
 from routers import feedback
 from routers import hm_ai
-from models import hm_model, sales_model  # noqa: F401 — tạo bảng user_customer_links, sales_*
+from models import hm_model, sales_model, impression_model  # noqa: F401 — tạo bảng user_customer_links, sales_*, recommendation_impressions
 from services.hm_pipeline_service import pipeline
 from services import sales_service
 

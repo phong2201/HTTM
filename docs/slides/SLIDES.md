@@ -25,7 +25,7 @@ footer: "Random Forest Ranker on H&M Kaggle Dataset (31.8M Transactions)"
   - Tính mùa vụ và xu hướng biến đổi theo từng tuần (*non-stationary*).
   - Nhiều biến thể màu sắc trên cùng một mã thiết kế (`product_code`).
 - **Bài toán Cold-start kép:**
-  - **37,8%** khách hàng trong tuần kiểm tra không có giao dịch ở 8 tuần trước đó.
+  - **22,2%** khách hàng trong tuần xác thực không có giao dịch ở 16 tuần trước đó (run `run_20261114_030759`).
   - Khách mới đăng ký trên web cần được cá nhân hóa ngay từ những cú click đầu tiên.
 
 ---
@@ -51,9 +51,9 @@ footer: "Random Forest Ranker on H&M Kaggle Dataset (31.8M Transactions)"
 - **Chia tập dữ liệu trượt theo thời gian (Sliding Temporal Split):**
   - **Test Week:** `16/09/2020 → 22/09/2020` (7 ngày cuối cùng của dataset).
   - **Validation Week:** `09/09/2020 → 15/09/2020` ($72.019$ khách hàng).
-  - **Train Weeks (3 tuần nhãn):** `19/08/2020 → 08/09/2020`.
+  - **Train Weeks (6 tuần nhãn):** `29/07/2020 → 08/09/2020`.
 - **Nguyên tắc Chống Rò rỉ Dữ liệu (Zero Temporal Leakage):**
-  - Mọi đặc trưng và nguồn ứng viên của tuần bắt đầu tại $t_0$ chỉ được tính từ giao dịch trong cửa sổ 8 tuần **trước** $t_0$: $t_{\text{dat}} \in [t_0 - 56\text{ ngày}, t_0)$.
+  - Mọi đặc trưng và nguồn ứng viên của tuần bắt đầu tại $t_0$ chỉ được tính từ giao dịch trong cửa sổ 16 tuần **trước** $t_0$: $t_{\text{dat}} \in [t_0 - 112\text{ ngày}, t_0)$.
   - Được bảo chứng bằng Unit Test tự động: `test_feature_khong_doi_khi_them_du_lieu_tuong_lai`.
 
 ![bg right:42% fit](data_scientist/runs/run_20261022_150442/reports/normalized/3_3_1_time_split.png)
@@ -97,13 +97,14 @@ footer: "Random Forest Ranker on H&M Kaggle Dataset (31.8M Transactions)"
 | Cấu hình Thực nghiệm | Dòng Train | Candidate Recall | Val MAP@12 | Val Recall@12 | Val NDCG@12 | Test MAP@12 |
 |---|---:|---:|---:|---:|---:|---:|
 | **BL1 · Top-12 Bán chạy tuần** | — | — | `0.00660` | `2.09%` | `0.01260` | `0.00875` |
-| **BL2 · Mua lại gần nhất (+Bestseller)** | — | — | `0.02498` | `4.91%` | `0.03592` | `0.02625` |
+| **BL2 · Mua lại gần nhất (+Bestseller), lịch sử 16 tuần** | — | — | `0.02477` | `4.77%` | `0.03515` | `0.02545` |
 | **RF · Lấy mẫu 10% khách (4w hist)** | $7.386$ | `5.27%` | `0.02770` | `5.61%` | `0.04036` | `0.02904` |
 | **RF · Toàn bộ khách (1 tuần nhãn)** | $89.886$ | `6.17%` | `0.02961` | `5.93%` | `0.04289` | `0.03031` |
 | **RF · Mở rộng cỡ nguồn ứng viên** | $136.458$ | `9.43%` | `0.02987` | `6.23%` | `0.04394` | `0.03098` |
-| **RF · 3 Tuần nhãn (Mô hình cuối)** | **$398.166$** | **`9.43%`** | **`0.03014`** | **`6.27%`** | **`0.04430`** | **`0.03104`** |
+| **RF · 8 tuần lịch sử, 3 tuần nhãn** | $398.166$ | `9.43%` | `0.03014` | `6.27%` | `0.04430` | `0.03104` |
+| **RF · 16 tuần lịch sử, 6 tuần nhãn (Mô hình cuối)** | **$810.366$** | **`9.43%`** | **`0.03106`** | **`6.40%`** | **`0.04556`** | **`0.03193`** |
 
-- **Vượt trội so với Baseline:** Tăng **+20,66% MAP@12** và **+23,33% NDCG@12** trên Validation so với Baseline mạnh nhất ($\text{BL2}$); gấp **4,56 lần** so với gợi ý bán chạy ($\text{BL1}$).
+- **Vượt trội so với Baseline:** Tăng **+25,4% MAP@12** (Val) và **+25,5%** (Test) so với Baseline mạnh nhất ($\text{BL2}$); gấp **4,70 lần** so với gợi ý bán chạy ($\text{BL1}$) trên Validation.
 - **Top-3 Đặc trưng quan trọng nhất:** `ca_days_since` (**17,42%**), `a_cnt_1w` (**8,96%**), `ca_cnt` (**7,47%**).
 
 ---
@@ -132,7 +133,7 @@ npm run dev   # Chạy đồng thời Backend (port 8000) & Frontend (port 5173)
 
 ### Bước 2: Demo Vai trò Data Scientist (`ds_demo` / `123456`)
 1. **Màn hình EDA & Tiền xử lý:** Trình diễn 10 biểu đồ phân phối gốc & sau chuẩn hóa + thẻ Xu hướng tuần cuối.
-2. **Màn hình Model Metrics:** Chỉ rõ bảng đối sánh Random Forest (`MAP@12 = 0.0301`) vượt xa Baseline 1 (`0.0066`) và Baseline 2 (`0.0250`).
+2. **Màn hình Model Metrics:** Chỉ rõ bảng đối sánh Random Forest (`MAP@12 = 0.0311`) vượt xa Baseline 1 (`0.0066`) và Baseline 2 (`0.0248`).
 3. **Màn hình Phân tích lỗi:** Trình diễn biểu đồ Cold-start vs Active, Feature Importance và Candidate Recall.
 4. **Màn hình Lịch chạy & Huấn luyện:** Giải thích cấu hình siêu tham số RF, lịch chạy tự động 02:00 và cơ chế bảo vệ khi model kém hơn baseline.
 
@@ -156,8 +157,8 @@ npm run dev   # Chạy đồng thời Backend (port 8000) & Frontend (port 5173)
 
 ## Slide 11: Bộ Câu hỏi & Trả lời Phản biện (Q&A Defense Cheat Sheet — Phần 2)
 
-**❓ Câu 3: Tại sao chỉ số $\text{MAP}@12 \approx 0.0301$ nghe có vẻ nhỏ? Con số này có ý nghĩa gì trên bảng xếp hạng Kaggle H&M?**
-> **Trả lời:** Trong bài toán dự đoán chính xác mặt hàng thời trang khách sẽ mua trong 7 ngày tới trên kho $105.542$ sản phẩm mà không biết trước ngân sách hay nhu cầu đột xuất của khách, xác suất đoán ngẫu nhiên chỉ là $\sim 10^{-5}$. Trên cuộc thi Kaggle H&M, Baseline bán chạy toàn cục chỉ đạt `0.0066`, và các giải pháp Top Leaderboard thế giới dao động quanh mức `0.030 – 0.036`. Mức `0.03014` (Val) và `0.03104` (Test) của hệ thống là kết quả rất cạnh tranh và thực tế.
+**❓ Câu 3: Tại sao chỉ số $\text{MAP}@12 \approx 0.031$ nghe có vẻ nhỏ? Con số này có ý nghĩa gì trên bảng xếp hạng Kaggle H&M?**
+> **Trả lời:** Trong bài toán dự đoán chính xác mặt hàng thời trang khách sẽ mua trong 7 ngày tới trên kho $105.542$ sản phẩm mà không biết trước ngân sách hay nhu cầu đột xuất của khách, xác suất đoán ngẫu nhiên chỉ là $\sim 10^{-5}$. Trên cuộc thi Kaggle H&M, Baseline bán chạy toàn cục chỉ đạt `0.0066`, và các giải pháp Top Leaderboard thế giới dao động quanh mức `0.030 – 0.036`. Mức `0.03106` (Val) và `0.03193` (Test) của hệ thống là kết quả rất cạnh tranh và thực tế.
 
 **❓ Câu 4: Khi một khách hàng hoàn toàn mới đăng ký trên web (Cold-start User), hệ thống gợi ý hoạt động như thế nào?**
 > **Trả lời:** Hệ thống xử lý ở 2 lớp:
@@ -170,7 +171,7 @@ npm run dev   # Chạy đồng thời Backend (port 8000) & Frontend (port 5173)
 
 - **Đáp ứng 100% tiêu chí Rubric môn Intelligent Systems:**
   - **Dữ liệu thật 100%** (H&M Kaggle 31,8M giao dịch), xử lý tối ưu bộ nhớ và chống rò rỉ dữ liệu tuyệt đối.
-  - **Mô hình Học máy thực chất:** Two-stage Candidate Generation + Random Forest Ranker (32 features) vượt Baseline $+20,66\%$.
+  - **Mô hình Học máy thực chất:** Two-stage Candidate Generation + Random Forest Ranker (32 features) vượt Baseline mạnh nhất $+25,4\%$ (Val).
   - **Hệ thống MVP hoàn chỉnh:** 3 Roles (Buyer, Admin, Data Scientist), 18 màn hình chuẩn Figma, tích hợp Online Session Re-ranking và vòng lặp phản hồi khép kín.
-  - **Chất lượng phần mềm:** Vượt qua **27/27 bài kiểm thử tự động (`pytest`)** và kiểm tra kiểu tĩnh TypeScript (`npm run build`).
+  - **Chất lượng phần mềm:** Vượt qua **34/34 bài kiểm thử tự động (`pytest`)** và kiểm tra kiểu tĩnh TypeScript (`npm run build`).
 

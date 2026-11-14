@@ -1,0 +1,75 @@
+\section{Introduction}
+
+\subsection{Purpose of the website}
+The website is developed to build an intelligent fashion e-commerce system that recommends to each customer the products they are most likely to buy next, using machine learning, specifically a \textbf{Random Forest} model used as a ranker.
+
+Fashion retailers offer tens of thousands of items, while each customer buys only a few of them. Without personalization, customers have to search through a large catalogue, and the shop shows the same popular items to everyone. An automated recommender that learns from purchase history can show each customer a short, relevant list instead.
+
+This project uses the \textit{H\&M Personalized Fashion Recommendations} dataset from Kaggle \cite{hmkaggle2022}, which contains real purchase records of H\&M customers between 20 September 2018 and 22 September 2020: 31,788,324 transactions, a customer table of 1,371,980 customers (1,362,281 of whom made at least one purchase), and 105,542 articles. The task follows the competition: for each customer, predict 12 articles they will buy in the next week, evaluated with MAP@12.
+
+The main purposes of the website include:
+\begin{itemize}
+    \item \textbf{Personalized recommendation:} To show every buyer a Top-12 list of articles ranked by a Random Forest model trained on real H\&M purchase history, and to adjust this list immediately to what the buyer views, adds to the wishlist, or adds to the cart.
+    \item \textbf{Application of Random Forest:} To use a Random Forest as the ranking stage of a two-stage recommender, on 32 features describing the customer, the article, and their past interactions.
+    \item \textbf{Complete shopping flow:} To provide a working e-commerce website (catalogue, product detail, wishlist, cart, checkout, order history) so that recommendations are used in a realistic setting.
+    \item \textbf{Data analysis and model monitoring:} To present exploratory data analysis, offline metrics compared with baselines, error analysis by customer group, and an online evaluation of recommendations on real web orders.
+    \item \textbf{Operation and retraining:} To let the system be retrained on Kaggle from the web interface or on a daily schedule, with a safety gate that prevents a weaker model from replacing the current one.
+\end{itemize}
+
+\subsection{Scope}
+The website serves three groups of users. Each group uses the platform for a different purpose, and the backend restricts each group to its own functions.
+
+\subsubsection{Buyers}
+Buyers are the end customers of the shop. They browse and search the catalogue, view product details, rate products, keep a wishlist, add items to the cart, place orders with cash on delivery, and follow their order history. On the homepage they receive a personalized Top-12 recommendation list, which is re-ranked in real time according to their latest actions in the session. New buyers without history still receive recommendations based on what they view and on the weekly bestsellers.
+
+\subsubsection{Administrators}
+Administrators run the shop. They manage user accounts and roles, add, edit, and hide products, follow every order and move it through its statuses (pending, delivering, completed, cancelled), and monitor revenue on a dashboard that refreshes automatically as new orders arrive. Stock is deducted when an order is placed and returned when it is cancelled.
+
+\subsubsection{Data Scientists}
+Data scientists are the primary users of the machine learning part. They inspect the dataset through EDA charts, compare the Random Forest with two baselines on MAP@12, NDCG@12, Recall@12 and Precision@12, analyse errors by customer group and product group, follow the online evaluation on real web orders, configure the training (data window, number of trees, depth, number of candidates, catalogue size), trigger training on Kaggle, and decide what to do when a new model fails the safety gate.
+
+\subsection{Requirements}
+\label{sec:requirements}
+
+\subsubsection{Functional Requirements}
+{\small\renewcommand{\arraystretch}{1.2}
+\begin{xltabular}{\textwidth}{|c|l|X|c|}
+\hline
+\rowcolor{gray!20} \textbf{ID} & \textbf{Actor} & \textbf{Requirement} & \textbf{Use case} \\ \hline
+\endfirsthead
+\hline
+\rowcolor{gray!20} \textbf{ID} & \textbf{Actor} & \textbf{Requirement} & \textbf{Use case} \\ \hline
+\endhead
+FR-01 & All & Register as a Buyer and log in with a selected role; access is limited to the functions of that role. & UC-01, UC-02 \\ \hline
+FR-02 & Buyer & Browse, search, and filter the catalogue; view product details. & UC-03 \\ \hline
+FR-03 & Buyer & Add products to the wishlist and cart and rate them 1--5 stars; every view, wishlist and cart action is recorded with a timestamp. & UC-03 \\ \hline
+FR-04 & Buyer & See 12 personalized recommendations on the homepage, ranked by the Random Forest and re-ranked by the latest session actions. & UC-04 \\ \hline
+FR-05 & Buyer & Place a cash-on-delivery order; the order is rejected if any item is out of stock. & UC-05 \\ \hline
+FR-06 & Admin & Manage users and roles, add, edit, and hide products, and change order statuses. & UC-06, UC-09 \\ \hline
+FR-07 & Admin & Monitor revenue for today, this month, and this year without cancelled orders. & UC-06 \\ \hline
+FR-08 & Data Scientist & View EDA, offline metrics against baselines, error analysis, and the online evaluation on web orders. & UC-08 \\ \hline
+FR-09 & Data Scientist & Configure and trigger training on Kaggle (or by daily schedule) and decide on runs that fail the safety gate. & UC-07 \\ \hline
+\caption{Functional requirements.}\label{tab:fr}\\
+\end{xltabular}}
+
+\subsubsection{Non-Functional Requirements}
+Each non-functional requirement has an acceptance criterion that can be checked, and the evidence used to check it (Section~\ref{sec:testing} lists the automated tests).
+{\small\renewcommand{\arraystretch}{1.2}
+\begin{xltabular}{\textwidth}{|c|p{2.6cm}|X|X|}
+\hline
+\rowcolor{gray!20} \textbf{ID} & \textbf{Quality} & \textbf{Acceptance criterion} & \textbf{Evidence (status)} \\ \hline
+\endfirsthead
+\hline
+\rowcolor{gray!20} \textbf{ID} & \textbf{Quality} & \textbf{Acceptance criterion} & \textbf{Evidence (status)} \\ \hline
+\endhead
+NFR-01 & Real data & Training and offline evaluation use only the H\&M dataset; no simulated rows. & Pipeline reads the Kaggle files only; web orders are used only for generating recommendations (met). \\ \hline
+NFR-02 & No temporal leakage & Every feature of a label week is computed only from transactions before its cutoff. & Tests \texttt{test\_history\_chi\_lay\_truoc\_cutoff}, \texttt{test\_feature\_khong\_doi\_khi\_them\_du\_lieu\_tuong\_lai} (pass). \\ \hline
+NFR-03 & Model quality & A run is deployed automatically only if its validation MAP@12 $\ge$ the stronger baseline. & Safety gate in the backend; current run: 0.03106 vs 0.02477 (met). \\ \hline
+NFR-04 & Reproducibility & The same configuration on the same data gives the same metrics. & Fixed seed 42; three runs with the same configuration have identical metrics (met). \\ \hline
+NFR-05 & Security & Passwords are stored as bcrypt hashes; protected endpoints return 401 without a token and 403 for a wrong role; user-scoped endpoints accept only the user or an Admin. & Seven authentication and authorization tests (pass). \\ \hline
+NFR-06 & Data consistency & An order is stored completely or not at all; stock never becomes negative; cancelling returns stock; revenue excludes cancelled orders. & Eight order, stock, and sales tests (pass). \\ \hline
+NFR-07 & Responsiveness & P95 latency of \texttt{GET /predict/\{user\_id\}?k=12} below [CẦN BỔ SUNG: ngưỡng P95 do nhóm đặt]. & Measured in-process: P95 = 93.2 ms (Section~\ref{sec:latency}); acceptance pending the threshold. \\ \hline
+NFR-08 & Data freshness & Admin dashboard and order list show a new order within 30 seconds without reloading the page. & Automatic refresh every 30 s and on tab focus (implemented; checked by type-checking, no automated UI test). \\ \hline
+NFR-09 & Isolation of training & Training never runs inside the web server process. & Training runs on Kaggle (or as a separate local process); the backend only pushes, polls, and imports (met). \\ \hline
+\caption{Non-functional requirements with acceptance criteria.}\label{tab:nfr}\\
+\end{xltabular}}

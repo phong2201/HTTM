@@ -36,6 +36,7 @@ const DEFAULT_CONFIG: TrainingConfig = {
   n_estimators: 200,
   max_depth: 12,
   min_samples_leaf: 5,
+  catalog_size: 2000,
 };
 
 const STATE_LABELS: Record<string, string> = { idle: 'Chưa chạy', running: 'Đang chạy', done: 'Hoàn tất', failed: 'Lỗi' };
@@ -48,6 +49,7 @@ const RF_FIELDS: Array<{ key: keyof TrainingConfig; label: string; step?: string
   { key: 'n_estimators', label: 'n_estimators' },
   { key: 'max_depth', label: 'max_depth' },
   { key: 'min_samples_leaf', label: 'min_samples_leaf' },
+  { key: 'catalog_size', label: 'Số sản phẩm lên web' },
 ];
 
 function nextRunAt(time: string): string {

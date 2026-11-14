@@ -31,6 +31,12 @@ async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = De
     return user 
 
 
+def ensure_self_or_admin(user_id: UUID, current_user: User) -> None:
+    """Endpoint nhận user_id trên URL: chỉ chính người đó (hoặc Admin) được gọi."""
+    if current_user.id != user_id and current_user.role_id != Role.ADMIN.value:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Không được thao tác trên dữ liệu của người dùng khác")
+
+
 async def require_admin(current_user: User = Depends(get_current_user)) -> User:
     if current_user.role_id != Role.ADMIN.value:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Không đủ quyền truy cập. Yêu cầu quyền Admin.")

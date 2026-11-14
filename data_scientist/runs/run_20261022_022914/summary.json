@@ -1,0 +1,82 @@
+{
+  "run_id": "run_20261022_022914",
+  "created_at": "2026-10-21T19:35:00.540516+00:00",
+  "runner": "kaggle",
+  "subset": "sample 10%",
+  "config": {
+    "run_id": "run_20261022_022914",
+    "runner": "kaggle",
+    "subset": "sample",
+    "customer_frac": 0.1,
+    "weeks": 4,
+    "candidates_per_customer": 30,
+    "neg_pos_ratio": 5,
+    "n_estimators": 200,
+    "max_depth": 12,
+    "min_samples_leaf": 5,
+    "top_n": 12,
+    "export_top_k": 50,
+    "demo_customers": 300,
+    "catalog_size": 2000,
+    "image_size": 256,
+    "seed": 42
+  },
+  "split": {
+    "train": "2020-09-02 → 2020-09-08 · feature từ 4 tuần trước",
+    "val": "2020-09-09 → 2020-09-15",
+    "test": "2020-09-16 → 2020-09-22"
+  },
+  "metrics": {
+    "map12": 0.027704299571872204,
+    "recall12": 0.05610557178789554,
+    "precision12": 0.01152408637873754,
+    "ndcg12": 0.04035647530229508,
+    "candidate_recall": 0.05268944891586401
+  },
+  "test_metrics": {
+    "map12": 0.0290366319260413,
+    "recall12": 0.0603798428183698,
+    "precision12": 0.011156355669857598,
+    "ndcg12": 0.041703528299215246,
+    "candidate_recall": 0.05356976201586561
+  },
+  "baselines": {
+    "bestseller": {
+      "map12": 0.006444765476993458,
+      "recall12": 0.020674686196353095,
+      "precision12": 0.005041066814322628,
+      "ndcg12": 0.01252332225645533
+    },
+    "repurchase": {
+      "map12": 0.023616149466766385,
+      "recall12": 0.04869446031044191,
+      "precision12": 0.010209025470653377,
+      "ndcg12": 0.034830838324022347
+    }
+  },
+  "test_baselines": {
+    "bestseller": {
+      "map12": 0.008893285061687519,
+      "recall12": 0.025573589907968503,
+      "precision12": 0.005512692289374672,
+      "ndcg12": 0.0156555724850249
+    },
+    "repurchase": {
+      "map12": 0.026118461969242522,
+      "recall12": 0.053745497978041755,
+      "precision12": 0.010025241701195408,
+      "ndcg12": 0.03756476012866039
+    }
+  },
+  "status": "written",
+  "counts": {
+    "window_transactions": 1854406,
+    "train_rows": 133853,
+    "fit_rows": 7386,
+    "val_customers": 7224,
+    "demo_customers": 300,
+    "recommendations": 8972,
+    "catalog": 4062,
+    "images": 4053
+  }
+}

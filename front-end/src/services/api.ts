@@ -193,6 +193,25 @@ export interface TrainingConfig {
   n_estimators: number;
   max_depth: number;
   min_samples_leaf: number;
+  /** Số sản phẩm bán chạy tuần cuối đưa lên web (cộng thêm các món được gợi ý). */
+  catalog_size: number;
+}
+
+/** Gợi ý trên đơn mua thật của web (GET /ai/metrics/online). */
+export interface OnlineMetrics {
+  window_days: number;
+  attribution_days: number;
+  impressions: number;
+  recommended_pairs: number;
+  buyers_reached: number;
+  purchased_items: number;
+  purchased_items_recommended: number;
+  hit_rate: number | null;
+  orders: number;
+  orders_with_recommended_item: number;
+  order_hit_rate: number | null;
+  conversion_rate: number | null;
+  daily: Array<{ day: string; purchased_items: number; recommended: number }>;
 }
 
 export interface TrainingStatus {
@@ -482,6 +501,11 @@ class APIService {
   async getModelMetrics(): Promise<ModelMetrics> {
     const response = await fetch(`${API_BASE_URL}/ai/metrics/latest`, { headers: this.getHeaders() });
     return this.parseResponse<ModelMetrics>(response, 'Failed to fetch model metrics');
+  }
+
+  async getOnlineMetrics(days = 30): Promise<OnlineMetrics> {
+    const response = await fetch(`${API_BASE_URL}/ai/metrics/online?days=${days}`, { headers: this.getHeaders() });
+    return this.parseResponse<OnlineMetrics>(response, 'Failed to fetch online metrics');
   }
 
   async getTrainingStatus(): Promise<TrainingStatus> {

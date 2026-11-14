@@ -19,7 +19,8 @@ const FEATURES = [
   { icon: UserCheck, title: 'Gợi ý cá nhân', description: 'Random Forest xếp hạng theo lịch sử mua' },
 ];
 
-const RECOMMENDATION_COUNT = 5;
+// Top-12 — khớp với bài toán MAP@12 mà mô hình được đánh giá (pipeline xuất tối đa 50 gợi ý/khách)
+const RECOMMENDATION_COUNT = 12;
 
 /** Màn 03 · Trang chủ. */
 export function HomePage() {
@@ -72,11 +73,12 @@ export function HomePage() {
           <div>
             <p className="text-xs uppercase tracking-wider text-white/75">Thuật toán lõi</p>
             <p className="mt-1 text-xl font-black leading-snug">Random Forest + Session Rerank</p>
-            <p className="mt-2 text-xs text-white/85">31,8M giao dịch H&amp;M · 32 đặc trưng hành vi</p>
+            <p className="mt-2 text-xs text-white/85">Dữ liệu thật H&amp;M · 32 đặc trưng hành vi</p>
           </div>
           <div className="flex items-center justify-between border-t border-white/20 pt-3 text-xs font-semibold">
-            <span>MAP@12: 0.0310</span>
-            <span className="rounded bg-white/20 px-1.5 py-0.5">+20.7% vs BL</span>
+            {/* Số của run_20261114_030759 (tuần test) — cập nhật khi đổi run chính */}
+            <span>MAP@12 (test): 0.0319</span>
+            <span className="rounded bg-white/20 px-1.5 py-0.5">+25.5% vs BL2</span>
           </div>
         </div>
 
@@ -176,7 +178,7 @@ export function HomePage() {
           {coldStart ? (
             <HomeGrid products={bestSellerList} loading={productsLoading} columns={5} />
           ) : (
-            <ProductGrid columns={5}>
+            <ProductGrid columns={4}>
               {(recommended ?? []).map((product) => (
                 <ProductCard key={product.id} product={product} rank={{ rank: product.rank, score: product.score }} />
               ))}

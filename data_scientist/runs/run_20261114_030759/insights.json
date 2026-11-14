@@ -1,0 +1,89 @@
+{
+  "week": "2020-09-16 → 2020-09-22",
+  "transactions": 240311,
+  "transactions_prev": 255241,
+  "top_groups": [
+    {
+      "name": "Garment Upper body",
+      "share": 0.4796700941696385
+    },
+    {
+      "name": "Garment Lower body",
+      "share": 0.22668542014306461
+    },
+    {
+      "name": "Garment Full body",
+      "share": 0.08181481496893608
+    }
+  ],
+  "top_types": [
+    {
+      "name": "Trousers",
+      "count": 39031
+    },
+    {
+      "name": "Sweater",
+      "count": 30904
+    },
+    {
+      "name": "Dress",
+      "count": 18227
+    },
+    {
+      "name": "Top",
+      "count": 16025
+    },
+    {
+      "name": "T-shirt",
+      "count": 13178
+    }
+  ],
+  "rising": [
+    {
+      "name": "Accessories",
+      "pct": 0.032883147386964184
+    },
+    {
+      "name": "Unknown",
+      "pct": 0.009933774834437026
+    }
+  ],
+  "falling": [
+    {
+      "name": "Swimwear",
+      "pct": -0.2415544831089662
+    },
+    {
+      "name": "Garment Full body",
+      "pct": -0.1021964473263619
+    },
+    {
+      "name": "Shoes",
+      "pct": -0.08851306830661099
+    }
+  ],
+  "index_share": [
+    {
+      "name": "Ladieswear",
+      "share": 0.6260013066401455
+    },
+    {
+      "name": "Divided",
+      "share": 0.2426064558010245
+    },
+    {
+      "name": "Menswear",
+      "share": 0.056622460062169436
+    },
+    {
+      "name": "Sport",
+      "share": 0.05481230572050385
+    },
+    {
+      "name": "Baby/Children",
+      "share": 0.01995747177615673
+    }
+  ],
+  "median_price": 0.033881355077028275,
+  "online_share": 0.689976738476391
+}

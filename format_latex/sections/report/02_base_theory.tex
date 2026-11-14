@@ -1,0 +1,98 @@
+\section{Base Theory}
+
+\subsection{Theory of Random Forest}
+
+\subsubsection{Decision Tree}
+A decision tree is the building block of a Random Forest. Given a set of labelled examples, the algorithm repeatedly asks yes/no questions about the input features and splits the data according to the answers, until each group is as ``pure'' as possible, i.e. it contains mostly one class. In HUB each example is a (customer, article) candidate pair, and the two classes are \emph{bought in the label week} ($y=1$) and \emph{not bought} ($y=0$).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  q/.style={draw=blue!50,fill=blue!5,rounded corners=3pt,font=\footnotesize,minimum height=0.7cm,inner sep=4pt},
+  leaf/.style={rounded corners=3pt,font=\footnotesize,minimum height=0.7cm,inner sep=4pt,align=center},
+  e/.style={-latex,black!50},
+  lab/.style={font=\scriptsize,text=black!50}]
+\node[q] (r) at (0,0) {Days since $u$ last bought $i$ ($f_{22}$) $\le \theta_1$?};
+\node[q] (a) at (-4,-1.7) {Weekly sales of $i$ ($f_8$) $> \theta_2$?};
+\node[q] (b) at (4,-1.7) {Same product code bought ($f_{24}$) $> 0$?};
+\node[leaf,draw=green!50!black,fill=green!8] (a1) at (-5.8,-3.4) {Not bought\\(low score)};
+\node[leaf,draw=red!60,fill=red!8] (a2) at (-2.2,-3.4) {Bought\\(high score)};
+\node[leaf,draw=red!60,fill=red!8] (b1) at (2.2,-3.4) {Bought\\(high score)};
+\node[leaf,draw=green!50!black,fill=green!8] (b2) at (5.8,-3.4) {Not bought\\(low score)};
+\draw[e] (r) -- node[lab,above left]{Yes} (a);
+\draw[e] (r) -- node[lab,above right]{No} (b);
+\draw[e] (a) -- node[lab,left]{No} (a1);
+\draw[e] (a) -- node[lab,right]{Yes} (a2);
+\draw[e] (b) -- node[lab,left]{Yes} (b1);
+\draw[e] (b) -- node[lab,right]{No} (b2);
+\end{tikzpicture}
+\caption{A simplified decision tree for purchase prediction ($\theta_1,\theta_2$ are thresholds learned from data; the features are defined in Section~\ref{sec:features}).}
+\label{fig:decision_tree}
+\end{figure}
+
+To decide which question to ask at each node, the algorithm looks for the split that best separates the two classes. The standard measure is the \textbf{Gini impurity}, which quantifies how often a randomly chosen element would be misclassified if it were labelled according to the class distribution at that node:
+\begin{equation}
+    \operatorname{Gini}(D) = 1 - \sum_{c \in \{0, 1\}} p_c^2
+\end{equation}
+where $p_c$ is the proportion of samples of class $c$ in node $D$. A Gini value of 0 means a pure node; 0.5 means a 50/50 mix. The reduction in impurity obtained by a split is the \textbf{Gini impurity decrease} (the term \emph{information gain} is usually reserved for the same quantity computed with entropy):
+\begin{equation}
+    \Delta\operatorname{Gini}(D, f, t) = \operatorname{Gini}(D) - \frac{|D_{\text{left}}|}{|D|}\operatorname{Gini}(D_{\text{left}}) - \frac{|D_{\text{right}}|}{|D|}\operatorname{Gini}(D_{\text{right}})
+\end{equation}
+where $D_{\text{left}}$ and $D_{\text{right}}$ are the subsets produced by splitting on feature $f$ at threshold $t$. The split with the largest impurity decrease is chosen at every node, until the tree reaches the maximum depth or a node holds too few samples to split further.
+
+\subsubsection{From One Tree to a Forest}
+A single deep tree tends to memorise the training data and generalise poorly (overfitting). A \textbf{Random Forest} \cite{breiman2001random} builds many trees and makes each of them deliberately different through two sources of randomness:
+\begin{enumerate}
+    \item \textbf{Bootstrap sampling.} Each tree is trained on a random sample of the training rows drawn with replacement, so some rows appear several times and others not at all (on average about $63.2\%$ of the distinct rows are used by each tree).
+    \item \textbf{Feature subsampling.} At every split, only a random subset of $\lfloor\sqrt{p}\rfloor$ features is considered, where $p$ is the number of features. With the 32 HUB features, $\lfloor\sqrt{32}\rfloor = 5$ features are examined at each node.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[t/.style={draw=blue!50,fill=blue!5,rounded corners=3pt,font=\footnotesize,minimum width=2cm,minimum height=0.9cm,align=center}]
+\node[t] (t1) at (0,0) {Tree 1\\$\hat p_1(u,i)$};
+\node[t] (t2) at (2.6,0) {Tree 2\\$\hat p_2(u,i)$};
+\node[t] (t3) at (5.2,0) {Tree 3\\$\hat p_3(u,i)$};
+\node at (7.1,0) {$\cdots$};
+\node[t] (tb) at (9,0) {Tree 200\\$\hat p_{200}(u,i)$};
+\node[draw=orange!70,fill=orange!8,rounded corners=3pt,font=\footnotesize,inner sep=6pt] (avg) at (4.5,-2) {Score: $\hat p(u,i) = \frac{1}{200}\sum_{b=1}^{200}\hat p_b(u,i)$ \;$\Rightarrow$\; sort candidates of $u$ by score, keep Top-12};
+\foreach \n in {t1,t2,t3,tb} \draw[black!40] (\n.south) -- ++(0,-0.5) -| (avg.north);
+\end{tikzpicture}
+\caption{Each tree outputs a purchase probability for a (customer, article) pair; the forest averages the 200 probabilities and the candidates of each customer are ranked by this score.}
+\label{fig:forest_average}
+\end{figure}
+
+Unlike a fraud classifier, HUB does not apply a decision threshold: the averaged output of \texttt{predict\_proba} is used as a \emph{ranking score}. Because the model is trained after negative subsampling, this score is not a calibrated purchase probability; only the order of the candidates of each customer is used. All candidates of a customer are sorted by $\hat p(u,i)$ and the top 12 are recommended. Because the trees are trained on different samples and feature subsets, their errors tend to cancel out, which makes the ensemble more stable than any single tree.
+
+\subsubsection{Handling the Class Imbalance}
+\label{sec:imbalance}
+Within the candidate set, only a small fraction of pairs is actually bought in the label week. In the full-data training run, the six label weeks produce 35,200,197 candidate pairs, of which 135,061 are positives, i.e. about 259.6 negatives per positive (derived from the run counts: 810,366 training rows $= 6 \times 135{,}061$ after keeping 5 negatives per positive). A model trained on all pairs would be dominated by the negative class.
+
+HUB therefore uses \textbf{controlled negative subsampling}: for each label week, all positive pairs are kept and negatives are drawn uniformly at random without replacement until there are 5 negatives per positive (ratio 1:5). Class weights are not used. Because the model output is only used to \emph{rank} the candidates of each customer, a uniform change of the class prior does not change the order of the candidates as much as it would change the decision of a thresholded classifier.
+
+\subsection{Two-Stage Recommendation and Session Re-ranking}
+Scoring every pair of $1.37 \times 10^6$ customers and 105,542 articles ($\approx 1.44 \times 10^{11}$ pairs) with a tree ensemble is not feasible. HUB follows the common two-stage design \cite{covington2016deep}:
+\begin{enumerate}
+    \item \textbf{Candidate retrieval:} Five simple heuristics propose at most $C = 100$ articles per customer: articles the customer bought recently (repurchase), the weekly bestsellers, the weekly bestsellers of the customer's age group, other colours of products the customer bought (same product code), and articles frequently bought together with them (co-purchase).
+    \item \textbf{Ranking:} The Random Forest scores every candidate pair, and the Top-12 per customer are stored as the precomputed recommendations.
+    \item \textbf{Session re-ranking:} When a buyer opens the website, the precomputed list is adjusted to the buyer's recent views, wishlist and cart actions with an exponential half-life of 3 days (Algorithm~\ref{algo:stage2_rerank}).
+\end{enumerate}
+The retrieval and re-ranking algorithms are formalized in Section~\ref{sec:preprocessing} and Section~\ref{sec:rerank}.
+
+\subsection{Weaknesses of Random Forest}
+Random Forest is a strong general-purpose model, but it has limitations that directly shaped the design of HUB.
+
+\subsubsection{Limited Interpretability}
+A forest of 200 trees of depth up to 12 cannot be traced by hand, so it is not obvious why a given article was recommended. HUB addresses this at the model level: the Error Analysis page shows the global feature importances of the trained forest (Section~\ref{sec:explain}), MAP@12 per customer group and per product group, and the candidate recall of each retrieval channel. Per-recommendation explanations are not provided.
+
+\subsubsection{Slow Training on Large Datasets}
+Building candidates and features for 72,019 customers per week and training on 810,366 rows is CPU-bound. HUB runs training as a script on Kaggle (4 CPU cores) instead of inside the web server; the backend only pushes the job, polls its status every 30 seconds, and imports the results. The full-data run used in this report (\texttt{run\_20261114\_030759}) took about 17 minutes on Kaggle (from push at 03:07 to completion at 03:24, observed by polling the kernel status).
+
+\subsubsection{High Memory Usage}
+The transaction file has 31.8 million rows. The pipeline reads it in chunks of 2 million rows and keeps only the 24 weeks it needs, converts the 64-character customer identifiers to 64-bit integers, and samples the negatives of each label week before building the next one, so that the 35.2 million candidate rows never have to be held in memory at once. The trained forest is not stored; only its scores are exported.
+
+\subsubsection{Sensitive to Imbalanced Data Without Correction}
+Without the negative subsampling of Section~\ref{sec:imbalance}, the forest would learn mostly from negative pairs. This is not a flaw of the algorithm itself, but it requires the correction to be applied consciously.
+
+\subsubsection{No Online Learning}
+A trained Random Forest does not update when new orders arrive. HUB compensates in two ways: the model can be retrained daily on a schedule or on demand from the Data Science interface, and the request-time session re-ranking reacts immediately to new views, wishlist and cart events without retraining.

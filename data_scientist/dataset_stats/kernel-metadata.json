@@ -1,0 +1,13 @@
+{
+  "id": "phongtnkhnh/hub-dataset-stats",
+  "title": "hub-dataset-stats",
+  "code_file": "hub_dataset_stats.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_internet": false,
+  "competition_sources": ["h-and-m-personalized-fashion-recommendations"],
+  "dataset_sources": [],
+  "kernel_sources": []
+}
