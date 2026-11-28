@@ -29,9 +29,12 @@ def test_buyer_khong_vao_duoc_admin_va_data_science(client, tokens):
     assert client.post("/ai/trigger-training", headers=tokens["buyer"]).status_code == 403
 
 
-def test_data_scientist_vao_duoc_ai_nhung_khong_vao_admin(client, tokens):
+def test_data_scientist_vao_duoc_ai_nhung_khong_vao_admin(client, tokens, products):
     assert client.get("/ai/training/status", headers=tokens["ds"]).status_code == 200
     assert client.get("/dashboard/metrics", headers=tokens["ds"]).status_code == 403
+    assert client.get("/cart", headers=tokens["ds"]).status_code == 403
+    assert client.post("/wishlist", headers=tokens["ds"], json={"product_id": products["0108775015"]}).status_code == 403
+    assert client.post("/orders", headers=tokens["ds"], json={"items": [{"product_id": products["0108775015"], "quantity": 1}]}).status_code == 403
 
 
 # ---------------------------------------------------------------- sản phẩm & kiểm tra đầu vào
@@ -265,3 +268,173 @@ def test_predict_va_feedback_chi_cho_chinh_chu(client, tokens, products):
     assert client.post(f"/feedback/{ds}", headers=tokens["buyer"], json=body).status_code == 403
     assert client.post(f"/feedback/{buyer}", json=body).status_code == 401
     assert client.post(f"/feedback/{buyer}", headers=tokens["buyer"], json=body).status_code == 201
+
+
+def test_activity_track_va_xai_explain(client, tokens, products):
+    buyer_id = client.get("/users/me", headers=tokens["buyer"]).json()["id"]
+    # Chỉ Data Scientist (hoặc Admin) được xem activity-track và explain
+    assert client.get("/ai/activity-track", headers=tokens["buyer"]).status_code == 403
+    assert client.get(f"/ai/explain/{buyer_id}/{products['0108775044']}", headers=tokens["buyer"]).status_code == 403
+
+    # Tạo tương tác xem + mua rồi kiểm tra activity-track & explain
+    client.get(f"/products/{products['0108775015']}", headers=tokens["buyer"])
+    track = client.get("/ai/activity-track?event_type=views", headers=tokens["ds"])
+    assert track.status_code == 200
+    body = track.json()
+    assert body["summary"]["views"] >= 1
+    assert any(e["event_type"] == "VIEWED" for e in body["events"])
+
+    # Giải thích cho biến thể cùng product_code (0108775044): phải có session_boost > 0 từ lượt xem 0108775015
+    exp = client.get(f"/ai/explain/{buyer_id}/{products['0108775044']}", headers=tokens["ds"])
+    assert exp.status_code == 200
+    ex = exp.json()
+    assert ex["session_boost"] > 0
+    assert any(f["kind"] == "session" for f in ex["factors"])
+
+
+# ---------------------------------------------------------------- scheduler chạy bù & encoding stdout
+
+def test_scheduler_chay_bu_va_khong_vo_vi_stdout_cp1252(monkeypatch):
+    import io
+    import sys
+    from datetime import datetime
+    from services.hm_pipeline_service import pipeline
+
+    orig_state = dict(pipeline.state)
+    orig_config = dict(pipeline.state["config"])
+    calls = []
+    should_fail = {"flag": True}
+
+    def fake_trigger(source="manual"):
+        calls.append(source)
+        if should_fail["flag"]:
+            raise RuntimeError("trigger loi tam thoi")
+        return {"run_id": "run_test", "message": "ok"}
+
+    monkeypatch.setattr(pipeline, "trigger", fake_trigger)
+    monkeypatch.setattr(pipeline, "is_running", lambda: False)
+    buf = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict")
+    monkeypatch.setattr(sys, "stdout", buf)
+
+    try:
+        pipeline.state["config"] = {**orig_config, "schedule_enabled": True, "schedule_time": "02:00"}
+        pipeline.state["last_scheduled_date"] = "2026-11-16"
+
+        # Nếu trigger lỗi, không đánh dấu đã chạy để lần sau còn thử lại
+        try:
+            pipeline._scheduler_tick(datetime(2026, 11, 17, 4, 0, 0))
+        except RuntimeError:
+            pass
+        assert pipeline.state["last_scheduled_date"] == "2026-11-16"
+        assert calls == ["schedule"]
+
+        # Chạy bù thành công ngay cả khi stdout chỉ hỗ trợ cp1252
+        should_fail["flag"] = False
+        pipeline._scheduler_tick(datetime(2026, 11, 17, 4, 0, 30))
+        assert calls == ["schedule", "schedule"]
+        assert pipeline.state["last_scheduled_date"] == "2026-11-17"
+
+        # Cùng ngày không chạy lặp lại, qua ngày mới 02:00 thì chạy lại đúng lịch
+        pipeline._scheduler_tick(datetime(2026, 11, 17, 4, 1, 0))
+        assert len(calls) == 2
+        pipeline._scheduler_tick(datetime(2026, 11, 18, 2, 0, 0))
+        assert len(calls) == 3
+        assert pipeline.state["last_scheduled_date"] == "2026-11-18"
+    finally:
+        pipeline.state = orig_state
+        pipeline.state["config"] = orig_config
+        pipeline._save()
+
+
+def test_order_va_feedback_tra_ve_username(client, tokens):
+    buyer_me = client.get("/users/me", headers=tokens["buyer"]).json()
+    pid = _new_product(5)
+
+    r_order = client.post("/orders", headers=tokens["buyer"], json={"items": [{"product_id": pid, "quantity": 1}]})
+    assert r_order.status_code == 201
+    order_id = r_order.json()["id"]
+    assert any(o["id"] == order_id and o["username"] == buyer_me["username"] for o in client.get("/orders", headers=tokens["admin"]).json())
+    assert any(o["id"] == order_id and o["username"] == buyer_me["username"] for o in client.get("/orders/me", headers=tokens["buyer"]).json())
+
+    r_fb = client.post(f"/feedback/{buyer_me['id']}", headers=tokens["buyer"], json={
+        "product_id": pid, "rank": 5, "comment": "Chất vải đẹp, đúng size",
+    })
+    assert r_fb.status_code == 201
+    fb_list = client.get(f"/feedback/product/{pid}").json()
+    assert any(
+        f["user_id"] == buyer_me["id"] and f["username"] == buyer_me["username"] and f["comment"] == "Chất vải đẹp, đúng size"
+        for f in fb_list
+    )
+    prod = client.get(f"/products/{pid}", headers=tokens["buyer"]).json()
+    assert prod["rating_avg"] == 5.0
+    assert prod["review_count"] == 1
+
+    r_upd = client.put(f"/feedback/{buyer_me['id']}/{pid}", headers=tokens["buyer"], json={
+        "rank": 4, "comment": "Đã sửa nhận xét",
+    })
+    assert r_upd.status_code == 200
+    assert r_upd.json()["comment"] == "Đã sửa nhận xét"
+    assert client.get(f"/products/{pid}", headers=tokens["buyer"]).json()["rating_avg"] == 4.0
+
+    # Gửi comment=null để xóa trắng nhận xét đã lưu
+    r_clr = client.put(f"/feedback/{buyer_me['id']}/{pid}", headers=tokens["buyer"], json={
+        "rank": 4, "comment": None,
+    })
+    assert r_clr.status_code == 200
+    assert r_clr.json()["comment"] is None
+
+
+def test_phan_quyen_ds_khong_tao_view_khong_feedback_va_don_completed_khoa_huy(client, tokens, products):
+    ds_me = client.get("/users/me", headers=tokens["ds"]).json()
+    pid = products["0108775015"]
+    assert client.post(f"/feedback/{ds_me['id']}", headers=tokens["ds"], json={"product_id": pid, "rank": 5}).status_code == 403
+
+    before_views = client.get("/ai/activity-track?event_type=views", headers=tokens["ds"]).json()["summary"]["views"]
+    assert client.get(f"/products/{pid}", headers=tokens["ds"]).status_code == 200
+    after_views = client.get("/ai/activity-track?event_type=views", headers=tokens["ds"]).json()["summary"]["views"]
+    assert after_views == before_views
+
+    # Đơn COMPLETED không được phép hủy hoàn kho
+    order_id = client.post("/orders", headers=tokens["buyer"], json={"items": [{"product_id": pid, "quantity": 1}]}).json()["id"]
+    assert client.patch(f"/orders/{order_id}/status?status_value=2", headers=tokens["admin"]).status_code == 200
+    assert client.patch(f"/orders/{order_id}/status?status_value=3", headers=tokens["admin"]).status_code == 409
+
+
+def test_rerank_explain_khop_diem_va_online_eval_chinh_xac(client, tokens):
+    from datetime import datetime, timedelta, timezone
+    import uuid
+    from database import SessionLocal
+    from models.interaction_model import Interaction, InteractionType
+    from models.product_model import Product
+    from models.impression_model import RecommendationImpression
+    from models.user_model import User
+    from services import online_eval_service as oe, session_rerank as sr
+
+    db = SessionLocal()
+    try:
+        buyer = db.query(User).filter(User.username == "t_buyer").first()
+        p1 = Product(id=uuid.uuid4(), product_code="9990011", prod_name="Ao A", price=100000, is_active=True, quantity_in_stock=10)
+        p2 = Product(id=uuid.uuid4(), product_code="9990011", prod_name="Ao B", price=100000, is_active=True, quantity_in_stock=10)
+        p_neg = Product(id=uuid.uuid4(), product_code="9990011", prod_name="Ao C", price=100000, is_active=True, quantity_in_stock=10)
+        db.add_all([p1, p2, p_neg])
+        db.flush()
+
+        now = datetime.now(timezone.utc)
+        db.add(Interaction(user_id=buyer.id, product_id=p1.id, interaction_type=InteractionType.VIEWED, created_at=now))
+        db.add(Interaction(user_id=buyer.id, product_id=p_neg.id, interaction_type=InteractionType.REMOVED_FROM_CART, created_at=now))
+        db.add(RecommendationImpression(user_id=buyer.id, product_id=p2.id, rank=1, shown_at=now - timedelta(days=1)))
+        db.commit()
+
+        ranked = sr.rerank(db, buyer.id, [sr.Scored(p2, 0.0)], 5)
+        exp = oe.explain_pair(db, buyer.id, p2.id)
+        assert exp["session_boost"] == 0.25
+        assert round(ranked[0].score, 4) == exp["final_score"]
+
+        metrics = oe.online_metrics(db, days=30)
+        assert metrics["conversion_rate"] is None or metrics["conversion_rate"] <= 1.0
+
+        track = oe.activity_track(db, days=30, limit=1, event_type="views")
+        assert len(track["events"]) <= 1
+        assert track["summary"]["views"] >= 1
+    finally:
+        db.close()

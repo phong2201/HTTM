@@ -34,30 +34,31 @@ export function homeOf(roleId?: number | null): string {
 export interface NavItem {
   to: string;
   label: string;
+  labelEn: string;
   end?: boolean;
 }
 
 const BUYER_NAV: NavItem[] = [
-  { to: '/', label: 'Trang chủ', end: true },
-  { to: '/products', label: 'Sản phẩm' },
-  { to: '/wishlist', label: 'Wishlist' },
-  { to: '/orders', label: 'Đơn hàng' },
+  { to: '/', label: 'Trang chủ', labelEn: 'Home', end: true },
+  { to: '/products', label: 'Sản phẩm', labelEn: 'Products' },
+  { to: '/wishlist', label: 'Wishlist', labelEn: 'Wishlist' },
+  { to: '/orders', label: 'Đơn hàng', labelEn: 'Orders' },
 ];
 
 export const NAV_BY_ROLE: Record<RoleId, NavItem[]> = {
   [ROLE.BUYER]: BUYER_NAV,
   [ROLE.ADMIN]: [
     ...BUYER_NAV,
-    { to: '/admin', label: 'Admin' },
-    { to: '/dashboard', label: 'Dashboard' },
+    { to: '/admin', label: 'Admin', labelEn: 'Admin' },
+    { to: '/dashboard', label: 'Dashboard', labelEn: 'Dashboard' },
   ],
   [ROLE.DATA_SCIENTIST]: [
-    { to: '/', label: 'Trang chủ', end: true },
-    { to: '/products', label: 'Sản phẩm' },
-    { to: '/data-science', label: 'Data Science', end: true },
-    { to: '/data-science/model', label: 'Model' },
-    { to: '/data-science/schedule', label: 'Lịch chạy' },
-    { to: '/data-science/errors', label: 'Phân tích lỗi' },
+    { to: '/', label: 'Trang chủ', labelEn: 'Home', end: true },
+    { to: '/products', label: 'Sản phẩm', labelEn: 'Products' },
+    { to: '/data-science', label: 'Data Science', labelEn: 'Data Science', end: true },
+    { to: '/data-science/model', label: 'Model', labelEn: 'Model' },
+    { to: '/data-science/schedule', label: 'Lịch chạy', labelEn: 'Schedule' },
+    { to: '/data-science/errors', label: 'Phân tích lỗi', labelEn: 'Error Analysis' },
   ],
 };
 

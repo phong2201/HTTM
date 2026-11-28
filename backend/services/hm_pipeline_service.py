@@ -91,7 +91,7 @@ def _read_json(path: Path, default):
 
 def _write_json(path: Path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     tmp.replace(path)
 
@@ -227,10 +227,11 @@ class PipelineService:
         Xem / giỏ / wishlist không xuất: chúng là ý định ngắn hạn, đã dùng trực tiếp lúc gọi /predict
         (services/session_rerank.py). Đơn gốc vẫn nằm nguyên trong DB.
         """
+        from datetime import timezone
         from models.order_model import Order, OrderItem, OrderStatus
 
         window_days = int(self.state["config"]["weeks"]) * 7
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
         since = now - timedelta(days=window_days)
         db = SessionLocal()
         try:
@@ -591,6 +592,8 @@ class PipelineService:
         db = SessionLocal()
         try:
             version = db.query(ModelVersion).filter(ModelVersion.version_tag == run_id).first()
+            if not version:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, f"Không tìm thấy ModelVersion cho {run_id}")
             recs = self._read_recommendations(RUNS_DIR / run_id)
             links = {l.user_id: l.customer_id for l in db.query(UserCustomerLink) if l.customer_id in recs}
             n = self._write_recommendations(db, version.id, recs, links, top_n)
@@ -781,23 +784,32 @@ class PipelineService:
         self._scheduler_started = True
         threading.Thread(target=self._scheduler_loop, daemon=True, name="hm-scheduler").start()
 
+    def _scheduler_tick(self, now: datetime | None = None):
+        cfg = self.state["config"]
+        now = now or datetime.now()
+        h, m = (int(x) for x in cfg["schedule_time"].split(":"))
+        due = now.replace(hour=h, minute=m, second=0, microsecond=0)
+        today = now.date().isoformat()
+        # Chỉ chạy trong 1 giờ sau giờ hẹn → mở máy buổi trưa không tự kích hoạt.
+        # Kích hoạt khi đến giờ hẹn hoặc chạy bù (catch-up) nếu hôm nay chưa chạy lần nào
+        if not (cfg["schedule_enabled"] and now >= due
+                and self.state.get("last_scheduled_date") != today and not self.is_running()):
+            return
+        # Kích hoạt trước rồi mới chốt ngày đã chạy, tránh mất lịch cả ngày nếu trigger hoặc log lỗi
+        self.trigger(source="schedule")
+        with self._lock:
+            self.state["last_scheduled_date"] = today
+            self._save()
+        msg = f"[hm-scheduler] Kích hoạt pipeline định kỳ / chạy bù cho ngày {today}"
+        try:
+            print(msg, flush=True)
+        except UnicodeEncodeError:
+            print(msg.encode("ascii", "replace").decode("ascii"), flush=True)
+
     def _scheduler_loop(self):
         while True:
             try:
-                cfg = self.state["config"]
-                now = datetime.now()
-                h, m = (int(x) for x in cfg["schedule_time"].split(":"))
-                due = now.replace(hour=h, minute=m, second=0, microsecond=0)
-                today = now.date().isoformat()
-                # Chỉ chạy trong 1 giờ sau giờ hẹn → mở máy buổi trưa không tự kích hoạt.
-                # Kích hoạt khi đến giờ hẹn hoặc chạy bù (catch-up) nếu hôm nay chưa chạy lần nào
-                if (cfg["schedule_enabled"] and now >= due
-                        and self.state.get("last_scheduled_date") != today and not self.is_running()):
-                    with self._lock:
-                        self.state["last_scheduled_date"] = today
-                        self._save()
-                    print(f"[hm-scheduler] Kích hoạt pipeline định kỳ / chạy bù cho ngày {today}", flush=True)
-                    self.trigger(source="schedule")
+                self._scheduler_tick()
             except Exception as exc:  # noqa: BLE001
                 print(f"[hm-scheduler] {exc}", flush=True)
             time.sleep(30)

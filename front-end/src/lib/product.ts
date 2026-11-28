@@ -15,6 +15,7 @@ export interface Product {
   indexGroup?: string | null;
   description?: string | null;
   salesLastWeek?: number | null;
+  quantityInStock?: number | null;
   createdAt?: string;
 }
 
@@ -37,8 +38,8 @@ export function toProduct(p: BackendProduct): Product {
     name: p.prod_name,
     price: Number(p.price ?? 0),
     image: p.image_url,
-    rating: null,
-    reviews: null,
+    rating: p.rating_avg ?? null,
+    reviews: p.review_count ?? 0,
     productType: p.product_type_name || 'Sản phẩm',
     productGroup: p.product_group_name,
     colour: p.colour_group_name,
@@ -46,6 +47,7 @@ export function toProduct(p: BackendProduct): Product {
     indexGroup: p.index_group_name,
     description: p.detail_desc,
     salesLastWeek: p.sales_last_week ?? null,
+    quantityInStock: p.quantity_in_stock ?? null,
     createdAt: p.created_at,
   };
 }

@@ -72,6 +72,7 @@ SOURCES = {
     "src_copurchase": "Co-purchase",
     "src_agebest": "Bán chạy theo tuổi",
 }
+# Ưu tiên giữ ứng viên theo độ liên quan cá nhân (Mua lại > Co-purchase > Cùng product_code > Bán chạy theo tuổi > Bán chạy tuần)
 SOURCE_PRIORITY = {"src_repurchase": 16, "src_copurchase": 8, "src_samecode": 4, "src_agebest": 2, "src_bestseller": 1}
 AGE_BINS = [0, 25, 35, 45, 55, 200]   # nhóm tuổi cho nguồn "Bán chạy theo tuổi"
 

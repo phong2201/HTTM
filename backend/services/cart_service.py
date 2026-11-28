@@ -60,4 +60,10 @@ async def remove_cart_item(user_id: UUID, product_id: UUID, db: Session):
     removed = cart_repo.remove_cart_item(db, user_id, product_id)
     if not removed:
         raise HTTPException(status_code=404, detail="Sản phẩm không có trong giỏ hàng")
+    db.add(Interaction(
+        user_id=user_id,
+        product_id=product_id,
+        interaction_type=InteractionType.REMOVED_FROM_CART,
+    ))
+    db.commit()
     return {"message": "Đã xóa sản phẩm khỏi giỏ hàng"}

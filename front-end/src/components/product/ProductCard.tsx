@@ -4,7 +4,10 @@ import { Button } from '@/app/components/ui/button';
 import { cn } from '@/app/components/ui/utils';
 import { ProductImage } from '@/components/common/ProductImage';
 import { Stars } from '@/components/common/Stars';
+import { useAuth } from '@/context/AuthContext';
+import { useLanguage } from '@/context/LanguageContext';
 import { useShop } from '@/context/ShopContext';
+import { ROLE, roleOf } from '@/config/roles';
 import { formatPrice, MISSING } from '@/lib/format';
 import type { Product } from '@/lib/product';
 
@@ -17,8 +20,12 @@ interface ProductCardProps {
 }
 
 export function ProductCard({ product, rank, onUnliked }: ProductCardProps) {
+  const { user } = useAuth();
   const { addToCart, isWishlisted, toggleWishlist } = useShop();
-  const liked = isWishlisted(product.id);
+  const { tr } = useLanguage();
+  const canBuy = roleOf(user?.role_id) !== ROLE.DATA_SCIENTIST;
+  const liked = canBuy && isWishlisted(product.id);
+  const outOfStock = product.quantityInStock != null && product.quantityInStock <= 0;
   const detailUrl = `/products/${product.id}`;
 
   const handleWishlist = async () => {
@@ -70,27 +77,42 @@ export function ProductCard({ product, rank, onUnliked }: ProductCardProps) {
         </Link>
         <div className="mb-2 flex items-center gap-1.5">
           <Stars value={product.rating} />
-          <span className="text-xs text-muted-foreground">({product.reviews ?? MISSING})</span>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {product.reviews ? `${product.rating?.toFixed(1) ?? MISSING} (${product.reviews})` : '(0)'}
+          </span>
         </div>
-        <p className="mb-3.5 text-lg font-black tracking-tight text-primary">{formatPrice(product.price)}</p>
+        <div className="mb-3.5 flex items-center justify-between gap-2">
+          <p className="text-lg font-black tracking-tight text-primary">{formatPrice(product.price)}</p>
+          {outOfStock && (
+            <span className="rounded bg-danger-soft px-2 py-0.5 text-[11px] font-bold text-danger">{tr('Hết hàng', 'Out of stock')}</span>
+          )}
+        </div>
 
         <div className="mt-auto flex gap-1.5">
-          <Button className="flex-1 shadow-2xs transition-transform active:scale-[0.98]" onClick={() => addToCart(product)}>
-            <ShoppingCart className="size-4" /> Giỏ
-          </Button>
-          <Button variant="outline" size="icon" asChild title="Xem chi tiết" className="hover:border-primary/40 hover:text-primary">
-            <Link to={detailUrl} aria-label="Xem chi tiết"><Eye className="size-4" /></Link>
-          </Button>
-          <Button
-            variant="outlineRed"
-            size="icon"
-            aria-label={liked ? 'Bỏ yêu thích' : 'Yêu thích'}
-            title={liked ? 'Bỏ yêu thích' : 'Yêu thích'}
-            onClick={handleWishlist}
-            className={cn('transition-transform active:scale-95', liked && 'border-accent bg-accent')}
-          >
-            <Heart className={cn('size-4', liked && 'fill-primary')} />
-          </Button>
+          {canBuy ? (
+            <>
+              <Button className="flex-1 shadow-2xs transition-transform active:scale-[0.98]" onClick={() => addToCart(product)} disabled={outOfStock}>
+                <ShoppingCart className="size-4" /> {outOfStock ? tr('Hết hàng', 'Sold out') : tr('Giỏ', 'Add')}
+              </Button>
+              <Button variant="outline" size="icon" asChild title={tr('Xem chi tiết', 'View details')} className="hover:border-primary/40 hover:text-primary">
+                <Link to={detailUrl} aria-label={tr('Xem chi tiết', 'View details')}><Eye className="size-4" /></Link>
+              </Button>
+              <Button
+                variant="outlineRed"
+                size="icon"
+                aria-label={liked ? tr('Bỏ yêu thích', 'Remove from wishlist') : tr('Yêu thích', 'Add to wishlist')}
+                title={liked ? tr('Bỏ yêu thích', 'Remove from wishlist') : tr('Yêu thích', 'Add to wishlist')}
+                onClick={handleWishlist}
+                className={cn('transition-transform active:scale-95', liked && 'border-accent bg-accent')}
+              >
+                <Heart className={cn('size-4', liked && 'fill-primary')} />
+              </Button>
+            </>
+          ) : (
+            <Button variant="outline" className="flex-1 hover:border-primary/40 hover:text-primary" asChild>
+              <Link to={detailUrl}><Eye className="size-4" /> {tr('Xem chi tiết', 'View details')}</Link>
+            </Button>
+          )}
         </div>
       </div>
     </article>

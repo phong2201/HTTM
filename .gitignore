@@ -245,6 +245,43 @@ data_scientist/runs/run_*/*
 # Danh sách dòng do scripts/seed_demo_activity.py tạo (theo từng DB)
 backend/scripts/.demo_seed.json
 
-# Archive / zip backups
+#Archive / zip backups
 *.zip
 
+.agents
+
+# LaTeX / TeX
+format_latex/
+format_latex_vi/
+format_latex*.zip
+*.tex
+*.bib
+*.aux
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.out
+*.toc
+*.lof
+*.lot
+*.synctex.gz
+*.sty
+*.cls
+
+# PDF, hình ảnh làm PDF & code sinh PDF
+*.pdf
+docs/report_assets/
+docs/diagrams/
+scripts/reports/
+scripts/patches/
+
+# Video, audio & code quay/dựng video
+*.mp4
+*.mp3
+*.wav
+*.webm
+scripts/video/
+
+# README
+README.md

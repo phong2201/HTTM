@@ -1,4 +1,5 @@
 from typing import Literal, Optional
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse
@@ -82,6 +83,31 @@ def online_metrics(days: int = Query(30, ge=1, le=365), db: Session = Depends(ge
     """Gợi ý trên đơn mua thật của web: bao nhiêu món đã mua từng được gợi ý cho chính người mua trước đó."""
     from services import online_eval_service
     return online_eval_service.online_metrics(db, days)
+
+
+@router.get("/activity-track")
+def activity_track(
+    days: int = Query(30, ge=1, le=365),
+    limit: int = Query(60, ge=1, le=200),
+    event_type: Optional[Literal["all", "purchases", "cart_wishlist", "views"]] = Query(None),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_data_scientist),
+):
+    """Luồng tương tác & đơn hàng thực tế trên web (tách biệt dữ liệu lịch sử H&M 2020)."""
+    from services import online_eval_service
+    return online_eval_service.activity_track(db, days=days, limit=limit, event_type=event_type)
+
+
+@router.get("/explain/{user_id}/{product_id}")
+def explain_recommendation(
+    user_id: UUID,
+    product_id: UUID,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_data_scientist),
+):
+    """Giải thích XAI cho cặp (user, product): RF base score + Session Rerank boost + Penalty."""
+    from services import online_eval_service
+    return online_eval_service.explain_pair(db, user_id, product_id)
 
 
 @router.post("/recommendations/recompute")

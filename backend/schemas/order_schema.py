@@ -24,6 +24,7 @@ class OrderItemResponse(ICTBaseModel):
 class OrderResponse(ICTBaseModel):
     id: UUID
     user_id: UUID
+    username: Optional[str] = None
     order_date: datetime
     status: int
     total_amount: float

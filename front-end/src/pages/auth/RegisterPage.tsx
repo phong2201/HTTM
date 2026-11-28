@@ -6,6 +6,7 @@ import { AuthLayout } from '@/components/layout/AuthLayout';
 import { Field, NativeSelect } from '@/components/common/Field';
 import { Notice } from '@/components/common/Notice';
 import { useAuth } from '@/context/AuthContext';
+import { useLanguage } from '@/context/LanguageContext';
 import type { RegisterData } from '@/services/api';
 import { errorMessage } from '@/lib/format';
 
@@ -16,6 +17,7 @@ export function RegisterPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const { register } = useAuth();
+  const { tr } = useLanguage();
   const navigate = useNavigate();
 
   const handleChange = (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -25,8 +27,8 @@ export function RegisterPage() {
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (form.password.length < 6) return setError('Mật khẩu phải có ít nhất 6 ký tự.');
-    if (form.password !== confirmPassword) return setError('Mật khẩu xác nhận không khớp.');
+    if (form.password.length < 6) return setError(tr('Mật khẩu phải có ít nhất 6 ký tự.', 'Password must be at least 6 characters.'));
+    if (form.password !== confirmPassword) return setError(tr('Mật khẩu xác nhận không khớp.', 'Passwords do not match.'));
 
     setSubmitting(true);
     setError('');
@@ -34,50 +36,53 @@ export function RegisterPage() {
       await register({ ...form, gender: form.gender || undefined });
       navigate('/login', { state: { registered: true } });
     } catch (err) {
-      setError(errorMessage(err, 'Đăng ký thất bại'));
+      setError(errorMessage(err, tr('Đăng ký thất bại', 'Registration failed')));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <AuthLayout title="Đăng Ký" description="Tạo tài khoản mới để bắt đầu">
+    <AuthLayout
+      title={tr('Đăng Ký', 'Create Account')}
+      description={tr('Tạo tài khoản mới để bắt đầu', 'Sign up as a Buyer to start shopping')}
+    >
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && <Notice tone="destructive">{error}</Notice>}
 
-        <Field label="Tên Đăng Nhập" htmlFor="username">
-          <Input id="username" name="username" placeholder="Chọn tên đăng nhập" value={form.username} onChange={handleChange} disabled={submitting} required />
+        <Field label={tr('Tên Đăng Nhập', 'Username')} htmlFor="username">
+          <Input id="username" name="username" placeholder={tr('Chọn tên đăng nhập', 'Choose a username')} value={form.username} onChange={handleChange} disabled={submitting} required />
         </Field>
         <Field label="Email" htmlFor="email">
           <Input id="email" name="email" type="email" placeholder="your@email.com" value={form.email} onChange={handleChange} disabled={submitting} required />
         </Field>
-        <Field label="Mật Khẩu" htmlFor="password">
-          <Input id="password" name="password" type="password" placeholder="Ít nhất 6 ký tự" value={form.password} onChange={handleChange} disabled={submitting} required />
+        <Field label={tr('Mật Khẩu', 'Password')} htmlFor="password">
+          <Input id="password" name="password" type="password" placeholder={tr('Ít nhất 6 ký tự', 'At least 6 characters')} value={form.password} onChange={handleChange} disabled={submitting} required />
         </Field>
-        <Field label="Xác Nhận Mật Khẩu" htmlFor="confirmPassword">
-          <Input id="confirmPassword" type="password" placeholder="Nhập lại mật khẩu" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} disabled={submitting} required />
+        <Field label={tr('Xác Nhận Mật Khẩu', 'Confirm Password')} htmlFor="confirmPassword">
+          <Input id="confirmPassword" type="password" placeholder={tr('Nhập lại mật khẩu', 'Re-enter password')} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} disabled={submitting} required />
         </Field>
         <div className="grid grid-cols-2 gap-4">
-          <Field label="Giới Tính" htmlFor="gender">
+          <Field label={tr('Giới Tính', 'Gender')} htmlFor="gender">
             <NativeSelect id="gender" name="gender" value={form.gender} onChange={handleChange} disabled={submitting}>
-              <option value="">Chọn</option>
-              <option value="male">Nam</option>
-              <option value="female">Nữ</option>
-              <option value="other">Khác</option>
+              <option value="">{tr('Chọn', 'Select')}</option>
+              <option value="male">{tr('Nam', 'Male')}</option>
+              <option value="female">{tr('Nữ', 'Female')}</option>
+              <option value="other">{tr('Khác', 'Other')}</option>
             </NativeSelect>
           </Field>
-          <Field label="Tuổi" htmlFor="age">
+          <Field label={tr('Tuổi', 'Age')} htmlFor="age">
             <Input id="age" name="age" type="number" min={1} max={120} placeholder="25" value={form.age ?? ''} onChange={handleChange} disabled={submitting} />
           </Field>
         </div>
 
         <Button type="submit" size="lg" className="w-full" disabled={submitting}>
-          {submitting ? 'Đang đăng ký...' : 'Đăng Ký'}
+          {submitting ? tr('Đang đăng ký...', 'Creating account...') : tr('Đăng Ký', 'Register')}
         </Button>
 
         <p className="text-center text-sm text-muted-foreground">
-          Đã có tài khoản?{' '}
-          <Link to="/login" className="font-bold text-primary hover:underline">Đăng nhập</Link>
+          {tr('Đã có tài khoản?', 'Already have an account?')}{' '}
+          <Link to="/login" className="font-bold text-primary hover:underline">{tr('Đăng nhập', 'Sign in')}</Link>
         </p>
       </form>
     </AuthLayout>

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Brain, Database, Play, Sparkles, Target, TrendingUp } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AlarmClock, ArrowRight, Brain, Database, Sparkles, Target, TrendingUp } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
 import { Badge } from '@/app/components/ui/badge';
 import { Container, PageHeader, Panel, PanelTitle } from '@/components/common/Page';
-import { Notice } from '@/components/common/Notice';
+import { translateInsightText, useLanguage } from '@/context/LanguageContext';
 import { apiService, type Insights } from '@/services/api';
-import { errorMessage } from '@/lib/format';
 
 interface Figure { title: string; src: string }
 
@@ -23,15 +23,12 @@ function toFigures(images: Record<string, string>): Figure[] {
     .map(({ title, src }) => ({ title, src }));
 }
 
-const EMPTY = { source: 'chưa có run', original: [] as Figure[], normalized: [] as Figure[] };
-
 const fromApi = (items: Array<{ file: string; url: string }>) => toFigures(Object.fromEntries(items.map((i) => [i.file, i.url])));
 
 /** Màn 15 · Data Science · EDA & tiền xử lý. */
 export function DataSciencePage() {
-  const [training, setTraining] = useState(false);
-  const [notice, setNotice] = useState<{ tone: 'success' | 'destructive'; text: string } | null>(null);
-  const [reports, setReports] = useState(EMPTY);
+  const { lang, tr } = useLanguage();
+  const [reports, setReports] = useState({ source: '', original: [] as Figure[], normalized: [] as Figure[] });
   const [insights, setInsights] = useState<Insights | null>(null);
 
   useEffect(() => {
@@ -45,39 +42,38 @@ export function DataSciencePage() {
     apiService.getInsights().then(setInsights).catch(() => setInsights(null));
   }, []);
 
-  const triggerTraining = async () => {
-    setTraining(true);
-    setNotice(null);
-    try {
-      const response = await apiService.triggerAITraining();
-      setNotice({ tone: 'success', text: response.message || 'Đã kích hoạt huấn luyện' });
-    } catch (err) {
-      setNotice({ tone: 'destructive', text: errorMessage(err, 'Không kích hoạt được training') });
-    } finally {
-      setTraining(false);
-    }
-  };
-
   return (
     <Container className="py-8">
       <PageHeader
         icon={Brain}
         title="Data Science & Analytics"
-        description={<>EDA & tiền xử lý dữ liệu · báo cáo <code className="rounded bg-accent px-1.5 py-0.5 text-[13px] font-semibold text-primary">{reports.source}</code></>}
-        actions={<Button onClick={triggerTraining} disabled={training}><Play /> {training ? 'Đang kích hoạt...' : 'Train AI'}</Button>}
+        description={
+          <>
+            {tr('EDA & tiền xử lý dữ liệu · báo cáo', 'EDA & data preprocessing · report')}{' '}
+            <code className="rounded bg-accent px-1.5 py-0.5 text-[13px] font-semibold text-primary">
+              {reports.source || tr('chưa có run', 'no run yet')}
+            </code>
+          </>
+        }
+        actions={
+          <Button asChild>
+            <Link to="/data-science/schedule">
+              <AlarmClock /> {tr('Cấu hình & Train AI', 'Configure & Train AI')} <ArrowRight />
+            </Link>
+          </Button>
+        }
       />
-      {notice && <Notice tone={notice.tone} className="mb-5">{notice.text}</Notice>}
 
       <div className="mb-8 grid items-start gap-6 lg:grid-cols-2">
-        <FigurePanel icon={Database} title="Original · dữ liệu gốc" figures={reports.original} />
-        <FigurePanel icon={Sparkles} title="Normalized · sau tiền xử lý" figures={reports.normalized} />
+        <FigurePanel icon={Database} title={tr('Original · dữ liệu gốc', 'Original · Raw dataset')} figures={reports.original} />
+        <FigurePanel icon={Sparkles} title={tr('Normalized · sau tiền xử lý', 'Normalized · After preprocessing')} figures={reports.normalized} />
       </div>
 
       {/* Nhận xét do backend ghép từ số liệu của run — không viết tay */}
       <div className="grid items-start gap-6 md:grid-cols-2">
         {[
-          { icon: TrendingUp, title: 'Xu hướng sản phẩm', items: insights?.trend },
-          { icon: Target, title: 'Tối ưu hóa gợi ý', items: insights?.optimization },
+          { icon: TrendingUp, title: tr('Xu hướng sản phẩm', 'Product trends'), items: insights?.trend },
+          { icon: Target, title: tr('Tối ưu hóa gợi ý', 'Recommendation optimization'), items: insights?.optimization },
         ].map(({ icon: Icon, title, items }) => (
           <Panel key={title} className="relative overflow-hidden border-l-4 border-l-primary">
             <div className="mb-3 flex items-center gap-3">
@@ -88,12 +84,14 @@ export function DataSciencePage() {
             </div>
             {items?.length ? (
               <ul className="list-disc space-y-2 pl-5 text-sm leading-6 text-foreground/85 marker:text-primary">
-                {items.map((item) => <li key={item}>{item}</li>)}
+                {items.map((item) => <li key={item}>{translateInsightText(item, lang)}</li>)}
               </ul>
             ) : (
-              <p className="text-sm text-muted-foreground">Chưa có kết quả pipeline — bấm Train AI.</p>
+              <p className="text-sm text-muted-foreground">
+                {tr('Chưa có kết quả pipeline — bấm Cấu hình & Train AI.', 'No pipeline output yet — click Configure & Train AI.')}
+              </p>
             )}
-            {insights?.run_id && <p className="mt-4 text-xs font-medium text-faint">Nguồn: {insights.run_id}</p>}
+            {insights?.run_id && <p className="mt-4 text-xs font-medium text-faint">{tr('Nguồn', 'Source')}: {insights.run_id}</p>}
           </Panel>
         ))}
       </div>
@@ -102,13 +100,16 @@ export function DataSciencePage() {
 }
 
 function FigurePanel({ icon, title, figures }: { icon: typeof Brain; title: string; figures: Figure[] }) {
+  const { tr } = useLanguage();
   const [failed, setFailed] = useState<Record<string, boolean>>({});
 
   return (
     <Panel>
-      <PanelTitle icon={icon} aside={<Badge variant="neutral">{figures.length} hình</Badge>}>{title}</PanelTitle>
+      <PanelTitle icon={icon} aside={<Badge variant="neutral">{figures.length} {tr('hình', figures.length === 1 ? 'chart' : 'charts')}</Badge>}>{title}</PanelTitle>
       {figures.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Chưa có báo cáo — bấm Train AI để sinh.</p>
+        <p className="text-sm text-muted-foreground">
+          {tr('Chưa có báo cáo — bấm Cấu hình & Train AI để sinh.', 'No report charts yet — click Configure & Train AI to generate.')}
+        </p>
       ) : (
         <div className="space-y-4">
           {figures.map((figure) => (
@@ -120,7 +121,7 @@ function FigurePanel({ icon, title, figures }: { icon: typeof Brain; title: stri
                 <span>{figure.title}</span>
               </figcaption>
               {failed[figure.src] ? (
-                <div className="flex min-h-40 items-center justify-center bg-img-ph p-4 text-sm text-muted-foreground">Không tải được ảnh</div>
+                <div className="flex min-h-40 items-center justify-center bg-img-ph p-4 text-sm text-muted-foreground">{tr('Không tải được ảnh', 'Failed to load image')}</div>
               ) : (
                 <img
                   src={figure.src}

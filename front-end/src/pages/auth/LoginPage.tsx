@@ -2,26 +2,25 @@ import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
-import { cn } from '@/app/components/ui/utils';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { Field } from '@/components/common/Field';
 import { Notice } from '@/components/common/Notice';
 import { useAuth } from '@/context/AuthContext';
-import { ROLE, ROLE_OPTIONS, roleOf, type RoleId } from '@/config/roles';
+import { useLanguage } from '@/context/LanguageContext';
+import { homeOf } from '@/config/roles';
 import { errorMessage } from '@/lib/format';
 
 /** Màn 01 · Đăng nhập. */
 export function LoginPage() {
-  const [role, setRole] = useState<RoleId>(ROLE.BUYER);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const { login, logout } = useAuth();
+  const { login } = useAuth();
+  const { tr } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const registered = (location.state as { registered?: boolean } | null)?.registered;
-  const selected = ROLE_OPTIONS.find((option) => option.id === role)!;
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -29,58 +28,56 @@ export function LoginPage() {
     setError('');
     try {
       const user = await login(username, password);
-      if (roleOf(user.role_id) !== role) {
-        logout();
-        setError(`Tài khoản này không có quyền ${selected.label}.`);
-        return;
-      }
-      navigate(selected.home, { replace: true });
+      navigate(homeOf(user.role_id), { replace: true });
     } catch (err) {
-      setError(errorMessage(err, 'Đăng nhập thất bại'));
+      setError(errorMessage(err, tr('Đăng nhập thất bại', 'Sign in failed')));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <AuthLayout title="Đăng Nhập" description="Chọn loại đăng nhập trước khi vào hệ thống">
-      <div role="radiogroup" className="mb-5 grid grid-cols-3 gap-1 rounded-lg bg-border p-1">
-        {ROLE_OPTIONS.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            role="radio"
-            aria-checked={role === id}
-            onClick={() => { setRole(id); setError(''); }}
-            className={cn(
-              'flex items-center justify-center gap-1.5 rounded-md px-2 py-2 text-[13px] font-semibold transition',
-              role === id ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            <Icon className="size-4 shrink-0" />
-            <span className="truncate">{label}</span>
-          </button>
-        ))}
-      </div>
-
+    <AuthLayout
+      title={tr('Đăng Nhập', 'Sign In')}
+      description={tr('Nhập thông tin tài khoản để tiếp tục', 'Enter your account credentials to continue')}
+    >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {registered && !error && <Notice tone="success">Đăng ký thành công! Vui lòng đăng nhập.</Notice>}
+        {registered && !error && (
+          <Notice tone="success">{tr('Đăng ký thành công! Vui lòng đăng nhập.', 'Registration successful! Please sign in.')}</Notice>
+        )}
         {error && <Notice tone="destructive">{error}</Notice>}
 
-        <Field label="Tên Đăng Nhập" htmlFor="username">
-          <Input id="username" placeholder="Nhập tên đăng nhập" value={username} onChange={(e) => setUsername(e.target.value)} disabled={submitting} required />
+        <Field label={tr('Tên Đăng Nhập', 'Username')} htmlFor="username">
+          <Input
+            id="username"
+            placeholder={tr('Nhập tên đăng nhập', 'Enter username')}
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            disabled={submitting}
+            required
+          />
         </Field>
-        <Field label="Mật Khẩu" htmlFor="password">
-          <Input id="password" type="password" placeholder="Nhập mật khẩu" value={password} onChange={(e) => setPassword(e.target.value)} disabled={submitting} required />
+        <Field label={tr('Mật Khẩu', 'Password')} htmlFor="password">
+          <Input
+            id="password"
+            type="password"
+            placeholder={tr('Nhập mật khẩu', 'Enter password')}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            disabled={submitting}
+            required
+          />
         </Field>
 
         <Button type="submit" size="lg" className="w-full" disabled={submitting}>
-          {submitting ? 'Đang đăng nhập...' : `Đăng Nhập ${selected.label}`}
+          {submitting ? tr('Đang đăng nhập...', 'Signing in...') : tr('Đăng Nhập', 'Sign In')}
         </Button>
 
         <p className="text-center text-sm text-muted-foreground">
-          Chưa có tài khoản?{' '}
-          <Link to="/register" className="font-bold text-primary hover:underline">Đăng ký ngay</Link>
+          {tr('Chưa có tài khoản?', "Don't have an account?")}{' '}
+          <Link to="/register" className="font-bold text-primary hover:underline">
+            {tr('Đăng ký ngay', 'Register now')}
+          </Link>
         </p>
       </form>
     </AuthLayout>

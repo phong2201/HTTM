@@ -4,6 +4,7 @@ import { Button } from '@/app/components/ui/button';
 import { cn } from '@/app/components/ui/utils';
 import { Container, PageHeader } from '@/components/common/Page';
 import { Notice } from '@/components/common/Notice';
+import { useLanguage } from '@/context/LanguageContext';
 import { UsersTab } from './UsersTab';
 import { ProductsTab } from './ProductsTab';
 import { OrdersTab } from './OrdersTab';
@@ -19,6 +20,7 @@ const TABS: Array<{ key: TabKey; label: string; icon: LucideIcon }> = [
 
 /** Màn 11–13 · Admin CRUD. */
 export function AdminPage() {
+  const { tr } = useLanguage();
   const [tab, setTab] = useState<TabKey>('users');
   const [reloadKey, setReloadKey] = useState(0);
   const [notice, setNotice] = useState<{ tone: 'success' | 'destructive'; text: string } | null>(null);
@@ -49,10 +51,10 @@ export function AdminPage() {
     <Container className="py-8">
       <PageHeader
         title="Admin CRUD"
-        description="Quản lý user, sản phẩm và đơn hàng"
+        description={tr('Quản lý user, sản phẩm và đơn hàng', 'Manage users, products, and orders')}
         actions={
           <Button variant="outline" onClick={() => { setNotice(null); setReloadKey((k) => k + 1); }}>
-            <RefreshCw /> Tải lại
+            <RefreshCw /> {tr('Tải lại', 'Refresh')}
           </Button>
         }
       />

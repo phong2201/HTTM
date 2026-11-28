@@ -38,7 +38,8 @@ async def get_best_sellers(
     if not ids:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chưa có dữ liệu bán chạy — cần chạy pipeline H&M")
     products = {p.id: p for p in db.query(Product).filter(Product.id.in_(ids), Product.is_active.is_(True))}
-    return [products[i] for i in ids if i in products]
+    ordered = [products[i] for i in ids if i in products]
+    return product_service.attach_product_ratings(db, ordered)
 
 @router.get("/{product_id}", response_model=ProductResponse)
 async def get_product_by_id(
@@ -47,7 +48,7 @@ async def get_product_by_id(
     current_user: User = Depends(get_current_user)
 ):
 
-    return await product_service.get_product_by_id(current_user.id, product_id, db)
+    return await product_service.get_product_by_id(current_user, product_id, db)
 
 @router.put("/{product_id}", response_model=ProductResponse)
 async def update_product(

@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from models.feedback_model import Feedback
 from models.interaction_model import Interaction, InteractionType
-from models.order_model import Order, OrderItem
+from models.order_model import Order, OrderItem, OrderStatus
 from models.product_model import Product
 
 LOOKBACK_DAYS = 30
@@ -80,7 +80,11 @@ def rerank(db: Session, user_id: UUID, base: list[Scored], k: int) -> list[Score
         if age <= LOOKBACK_DAYS:
             anchors[e.product_id] += EVENT_WEIGHT[e.interaction_type] * 0.5 ** (age / HALF_LIFE_DAYS)
 
-    purchased = {pid for (pid,) in db.query(OrderItem.product_id).join(Order).filter(Order.user_id == user_id)}
+    purchased = {
+        pid for (pid,) in db.query(OrderItem.product_id)
+        .join(Order)
+        .filter(Order.user_id == user_id, Order.status != OrderStatus.CANCELLED)
+    }
     disliked = {pid for (pid,) in db.query(Feedback.product_id).filter(Feedback.user_id == user_id, Feedback.rank <= 2)}
     blocked = purchased | disliked
 
@@ -114,7 +118,7 @@ def rerank(db: Session, user_id: UUID, base: list[Scored], k: int) -> list[Score
         if item.product.id in blocked or item.product.id in shown_already or not item.product.is_active:
             continue
         boost = sum(w * _similarity(item.product, anchor_products[pid])
-                    for pid, w in anchors.items() if pid in anchor_products)
+                    for pid, w in anchors.items() if pid in anchor_products and w > 0)
         penalty = sum(0.5 for d in disliked_products if product_code(d) and product_code(d) == product_code(item.product))
         # Món không có điểm model: phá hòa bằng độ bán chạy tuần (không đụng thứ tự của model)
         tie = 0.02 * (item.product.sales_last_week or 0) / max_pop if item.score == 0 else 0.0

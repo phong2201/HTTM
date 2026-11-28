@@ -2,7 +2,7 @@
 -- Sinh lại:  cd backend && python scripts/dump_schema.py
 -- Backend tự tạo bảng (Base.metadata.create_all) khi khởi động; file này để tham khảo / dựng DB bằng tay.
 
-CREATE TYPE role AS ENUM ('SELLER', 'BUYER', 'ADMIN', 'DATA_SCIENTIST');
+CREATE TYPE role AS ENUM ('BUYER', 'ADMIN', 'DATA_SCIENTIST');
 CREATE TYPE interactiontype AS ENUM ('VIEWED', 'ADDED_TO_CART', 'REMOVED_FROM_CART', 'ADDED_TO_WISHLIST', 'REMOVED_FROM_WISHLIST', 'PURCHASED');
 CREATE TYPE orderstatus AS ENUM ('PENDING', 'DELIVERING', 'COMPLETED', 'CANCELLED');
 
@@ -101,12 +101,14 @@ CREATE TABLE feedbacks (
 	user_id UUID NOT NULL, 
 	product_id UUID NOT NULL, 
 	rank INTEGER NOT NULL, 
+	comment TEXT, 
 	created_at TIMESTAMP WITH TIME ZONE DEFAULT now(), 
 	updated_at TIMESTAMP WITH TIME ZONE DEFAULT now(), 
 	PRIMARY KEY (id), 
 	FOREIGN KEY(user_id) REFERENCES users (id), 
 	FOREIGN KEY(product_id) REFERENCES products (id)
 );
+CREATE INDEX ix_feedbacks_product_id ON feedbacks (product_id);
 
 CREATE TABLE interactions (
 	id UUID NOT NULL, 
@@ -130,6 +132,21 @@ CREATE TABLE orders (
 	PRIMARY KEY (id), 
 	FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE
 );
+
+CREATE TABLE recommendation_impressions (
+	id SERIAL NOT NULL, 
+	user_id UUID NOT NULL, 
+	product_id UUID NOT NULL, 
+	rank INTEGER NOT NULL, 
+	version_id UUID, 
+	shown_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
+	PRIMARY KEY (id), 
+	FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE, 
+	FOREIGN KEY(product_id) REFERENCES products (id) ON DELETE CASCADE, 
+	FOREIGN KEY(version_id) REFERENCES model_versions (id)
+);
+CREATE INDEX ix_recommendation_impressions_shown_at ON recommendation_impressions (shown_at);
+CREATE INDEX ix_recommendation_impressions_user_id ON recommendation_impressions (user_id);
 
 CREATE TABLE user_customer_links (
 	user_id UUID NOT NULL, 

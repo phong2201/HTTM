@@ -43,6 +43,8 @@ export interface BackendProduct {
   image_url?: string | null;
   sales_last_week?: number | null;
   quantity_in_stock?: number | null;
+  rating_avg?: number | null;
+  review_count?: number | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -73,8 +75,10 @@ export interface WishlistItemResponse {
 export interface FeedbackResponse {
   id: string;
   user_id: string;
+  username?: string | null;
   product_id: string;
   rank: number;
+  comment?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -82,6 +86,7 @@ export interface FeedbackResponse {
 export interface OrderResponse {
   id: string;
   user_id: string;
+  username?: string | null;
   order_date: string;
   status: number | string;
   total_amount: number;
@@ -251,6 +256,51 @@ export interface ErrorAnalysis {
   candidate_recall: Array<{ source: string; recall?: number | null }>;
 }
 
+export interface ActivityEvent {
+  id: string;
+  timestamp: string;
+  user_id: string;
+  username: string;
+  event_type: 'VIEWED' | 'ADDED_TO_CART' | 'ADDED_TO_WISHLIST' | 'REMOVED_FROM_CART' | 'REMOVED_FROM_WISHLIST' | 'PURCHASED' | string;
+  product_id: string;
+  product_name: string;
+  product_code?: string | null;
+  product_group?: string | null;
+  price: number;
+  rf_score?: number | null;
+  rf_rank?: number | null;
+  was_recommended: boolean;
+}
+
+export interface ActivityTrack {
+  window_days: number;
+  summary: { total: number; views: number; cart_wishlist: number; purchases: number };
+  daily_activity: Array<{ day: string; views: number; cart_wishlist: number; purchases: number }>;
+  events: ActivityEvent[];
+}
+
+export interface RecommendationExplanation {
+  user: { id: string; username: string };
+  product: {
+    id: string;
+    name: string;
+    product_code?: string | null;
+    product_group_name?: string | null;
+    product_type_name?: string | null;
+    price: number;
+    sales_last_week: number;
+    image_url?: string | null;
+  };
+  rf_score: number;
+  rf_rank?: number | null;
+  session_boost: number;
+  penalty: number;
+  final_score: number;
+  purchased: boolean;
+  was_recommended: boolean;
+  factors: Array<{ label: string; detail: string; contribution: number; kind: 'rf' | 'session' | 'penalty' | string }>;
+}
+
 class APIService {
   private getToken(): string | null {
     return localStorage.getItem('access_token');
@@ -380,13 +430,22 @@ class APIService {
     return this.parseResponse<OrderResponse[]>(response, 'Failed to fetch all orders');
   }
 
-  async createFeedback(userId: string, productId: string, rank: number): Promise<FeedbackResponse> {
+  async createFeedback(userId: string, productId: string, rank: number, comment?: string): Promise<FeedbackResponse> {
     const response = await fetch(`${API_BASE_URL}/feedback/${userId}`, {
       method: 'POST',
       headers: this.getHeaders(),
-      body: JSON.stringify({ product_id: productId, rank }),
+      body: JSON.stringify({ product_id: productId, rank, comment: comment?.trim() || null }),
     });
     return this.parseResponse<FeedbackResponse>(response, 'Failed to submit feedback');
+  }
+
+  async updateFeedback(userId: string, productId: string, rank: number, comment?: string): Promise<FeedbackResponse> {
+    const response = await fetch(`${API_BASE_URL}/feedback/${userId}/${productId}`, {
+      method: 'PUT',
+      headers: this.getHeaders(),
+      body: JSON.stringify({ rank, comment: comment?.trim() || null }),
+    });
+    return this.parseResponse<FeedbackResponse>(response, 'Failed to update feedback');
   }
 
   async getFeedbacksByProduct(productId: string): Promise<FeedbackResponse[]> {
@@ -484,13 +543,15 @@ class APIService {
     return this.parseResponse<BackendProduct[]>(response, 'Failed to fetch best sellers');
   }
 
-  /**
-   * Bước Feedback sau mua. Spec: POST /order/evaluate — backend chưa có,
-   * nên ghi điểm cho từng sản phẩm trong đơn qua /feedback. TODO(backend): lưu nhận xét.
-   */
-  async evaluateOrder(userId: string, order: OrderResponse, rank: number, _comment?: string): Promise<FeedbackResponse[]> {
+  /** Ghi điểm và nhận xét cho từng sản phẩm trong đơn qua /feedback (cập nhật nếu đã đánh giá trước đó). */
+  async evaluateOrder(userId: string, order: OrderResponse, rank: number, comment?: string): Promise<FeedbackResponse[]> {
     const productIds = Array.from(new Set(order.items.map((item) => item.product_id)));
-    return Promise.all(productIds.map((productId) => this.createFeedback(userId, productId, rank)));
+    return Promise.all(
+      productIds.map((productId) =>
+        this.createFeedback(userId, productId, rank, comment)
+          .catch(() => this.updateFeedback(userId, productId, rank, comment)),
+      ),
+    );
   }
 
   async triggerAITraining(): Promise<{ message: string }> {
@@ -506,6 +567,18 @@ class APIService {
   async getOnlineMetrics(days = 30): Promise<OnlineMetrics> {
     const response = await fetch(`${API_BASE_URL}/ai/metrics/online?days=${days}`, { headers: this.getHeaders() });
     return this.parseResponse<OnlineMetrics>(response, 'Failed to fetch online metrics');
+  }
+
+  async getActivityTrack(days = 30, limit = 60, eventType?: 'all' | 'purchases' | 'cart_wishlist' | 'views'): Promise<ActivityTrack> {
+    const params = new URLSearchParams({ days: String(days), limit: String(limit) });
+    if (eventType && eventType !== 'all') params.set('event_type', eventType);
+    const response = await fetch(`${API_BASE_URL}/ai/activity-track?${params}`, { headers: this.getHeaders() });
+    return this.parseResponse<ActivityTrack>(response, 'Failed to fetch activity track');
+  }
+
+  async explainRecommendation(userId: string, productId: string): Promise<RecommendationExplanation> {
+    const response = await fetch(`${API_BASE_URL}/ai/explain/${userId}/${productId}`, { headers: this.getHeaders() });
+    return this.parseResponse<RecommendationExplanation>(response, 'Failed to explain recommendation');
   }
 
   async getTrainingStatus(): Promise<TrainingStatus> {

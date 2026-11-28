@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, type LucideIcon } from 'lucide-react';
 import { cn } from '@/app/components/ui/utils';
+import { useLanguage } from '@/context/LanguageContext';
 
 /** Khung nội dung 1280px với hiệu ứng xuất hiện mượt mà. */
 export function Container({ className, children }: { className?: string; children: ReactNode }) {
@@ -43,6 +44,7 @@ interface SectionHeaderProps {
 }
 
 export function SectionHeader({ title, description, icon: Icon, viewAllTo }: SectionHeaderProps) {
+  const { tr } = useLanguage();
   return (
     <div className="mb-6 flex items-end justify-between gap-4">
       <div className="flex items-center gap-3">
@@ -61,7 +63,7 @@ export function SectionHeader({ title, description, icon: Icon, viewAllTo }: Sec
           to={viewAllTo}
           className="group flex shrink-0 items-center gap-1 rounded-full bg-card px-3.5 py-1.5 text-sm font-semibold text-primary shadow-2xs ring-1 ring-border transition-all hover:bg-primary hover:text-white hover:ring-primary"
         >
-          Xem tất cả <ChevronRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+          {tr('Xem tất cả', 'View all')} <ChevronRight className="size-4 transition-transform group-hover:translate-x-0.5" />
         </Link>
       )}
     </div>
@@ -69,9 +71,9 @@ export function SectionHeader({ title, description, icon: Icon, viewAllTo }: Sec
 }
 
 /** Card trắng bo 12px, viền tinh tế, đổ bóng nhẹ. */
-export function Panel({ className, children }: { className?: string; children: ReactNode }) {
+export function Panel({ id, className, children }: { id?: string; className?: string; children: ReactNode }) {
   return (
-    <section className={cn('rounded-xl border border-border/80 bg-card p-6 shadow-card transition-shadow duration-200 hover:shadow-md', className)}>
+    <section id={id} className={cn('rounded-xl border border-border/80 bg-card p-6 shadow-card transition-shadow duration-200 hover:shadow-md', className)}>
       {children}
     </section>
   );

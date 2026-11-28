@@ -1,6 +1,6 @@
 # HUB — Hệ thống gợi ý thời trang (Random Forest ranker)
 
-Đồ án môn Intelligent Systems (CO5119). Web thương mại điện tử thời trang có gợi ý cá nhân hóa:
+Đồ án môn Intelligent Systems (CO3041). Web thương mại điện tử thời trang có gợi ý cá nhân hóa:
 **Random Forest** xếp hạng ứng viên sản phẩm cho từng khách, huấn luyện trên dữ liệu thật
 **H&M Personalized Fashion Recommendations (Kaggle)**, tích hợp vào hệ thống qua API và giao diện web.
 
@@ -11,7 +11,7 @@
 | Dữ liệu | [H&M Personalized Fashion Recommendations](https://www.kaggle.com/competitions/h-and-m-personalized-fashion-recommendations/data) — 31,8 triệu giao dịch, 105.542 sản phẩm, 1,37 triệu khách (2018-09-20 → 2020-09-22). **Không dùng dữ liệu mô phỏng.** |
 | Actor | **Buyer** (mua sắm, nhận gợi ý), **Admin** (quản lý user/sản phẩm/đơn, dashboard), **Data Scientist** (EDA, cấu hình & huấn luyện, đánh giá, phân tích lỗi, lịch cập nhật) |
 | Thành phần | `front-end/` React + Vite · `backend/` FastAPI + SQLAlchemy · `data_scientist/hm_pipeline/` pipeline ML chạy trên Kaggle hoặc local |
-| Tài liệu & Sản phẩm nộp bài | 📕 **[Báo cáo PDF Tiếng Anh (REPORT_INTELLIGENT_SYSTEMS_HUB.pdf)](REPORT_INTELLIGENT_SYSTEMS_HUB.pdf)** · 📘 **[Báo cáo PDF Tiếng Việt (REPORT_INTELLIGENT_SYSTEMS_HUB_VI.pdf)](REPORT_INTELLIGENT_SYSTEMS_HUB_VI.pdf)** · 🎬 **[Video Demo Full HD 1080p](DEMO_INTELLIGENT_SYSTEMS_HUB_1080P.mp4)** · 📄 **[Báo cáo Markdown (docs/reports/)](docs/reports/REPORT_HCMUT_STANDARD.md)** · 📊 **[Slide Thuyết trình (docs/slides/SLIDES.md)](docs/slides/SLIDES.md)** · 🎨 **[Đặc tả UI (docs/specs/HUB_UI_SPEC.md)](docs/specs/HUB_UI_SPEC.md)** |
+| Tài liệu & Sản phẩm nộp bài | 📕 **[Báo cáo LaTeX Tiếng Anh (format_latex/)](format_latex/main.tex)** ([ZIP Overleaf](format_latex.zip)) · 📘 **[Báo cáo LaTeX Tiếng Việt (format_latex_vi/)](format_latex_vi/main.tex)** ([ZIP Overleaf](format_latex_vi.zip)) · 🎬 **[Video Demo Full HD 1080p](DEMO_INTELLIGENT_SYSTEMS_HUB_1080P.mp4)** · 📊 **[Slide Thuyết trình (docs/slides/SLIDES.md)](docs/slides/SLIDES.md)** · 🎨 **[Đặc tả UI (docs/specs/HUB_UI_SPEC.md)](docs/specs/HUB_UI_SPEC.md)** |
 
 ---
 
@@ -43,7 +43,7 @@ SECRET_KEY=dev-secret-change-me
 
 Dùng Postgres: dựng bảng từ `backend/scripts.sql` (sinh tự động từ model) rồi đổi `DATABASE_URL`.
 
-**Tài khoản có sẵn** (chọn đúng tab role ở màn đăng nhập):
+**Tài khoản có sẵn** (nhập trên form đăng nhập chung, hệ thống tự điều hướng theo role):
 
 | Role | Username | Mật khẩu |
 |---|---|---|
@@ -84,7 +84,7 @@ graphical_appearance_name, index_group_name, detail_desc), `customers.csv` (cust
 ```
 
 - Gợi ý **tính sẵn** mỗi đêm và ghi vào `user_recommendations`; API chỉ đọc bảng này (+ lớp sắp xếp lại theo hành vi tức thời).
-- Data Scientist điều khiển toàn bộ vòng đời ở màn **Lịch chạy**: nơi chạy (Kaggle/local), dữ liệu (lấy mẫu/toàn bộ), tham số RF, Train AI, xử lý ngoại lệ (kết quả kém baseline → chọn ghi đè hoặc giữ bản cũ).
+- Data Scientist điều khiển toàn bộ vòng đời ở các màn Data Science: xem EDA, theo dõi tiến hóa **MAP@12**, **Nhật ký hoạt động Web thực tế (Live Track) & ngăn kéo giải thích gợi ý XAI** (ở màn **Model**), và cấu hình nơi chạy / dữ liệu / tham số RF / Train AI / xử lý ngoại lệ (ở màn **Lịch chạy**).
 - Chi tiết pipeline: [data_scientist/hm_pipeline/README.md](data_scientist/hm_pipeline/README.md).
 
 ## 4. Quy trình ML
@@ -92,7 +92,7 @@ graphical_appearance_name, index_group_name, detail_desc), `customers.csv` (cust
 | Bước | Nội dung |
 |---|---|
 | Tiền xử lý | Đọc CSV theo chunk, chỉ giữ cửa sổ thời gian cần thiết; `customer_id` (64 hex) → int64; ép kiểu `int32/float32`; giá chuẩn hóa giữ nguyên trong model (web quy đổi ước lượng sang VND để hiển thị) |
-| Chia dữ liệu | **Theo thời gian**: test = tuần cuối (16–22/09/2020), val = tuần trước đó, train = 3 tuần nhãn liền trước. Feature của mỗi tuần nhãn chỉ tính từ giao dịch **trước** tuần đó (8 tuần) |
+| Chia dữ liệu | **Theo thời gian**: test = tuần cuối (16–22/09/2020), val = tuần trước đó (09–15/09/2020), train = 6 tuần nhãn liền trước (29/07–08/09/2020). Feature của mỗi tuần nhãn chỉ tính từ giao dịch **trước** tuần đó (cửa sổ 16 tuần) |
 | Chống rò rỉ | Không có feature nào nhìn dữ liệu sau cutoff — có kiểm thử tự động (`test_feature_khong_doi_khi_them_du_lieu_tuong_lai`). Đơn trên web chỉ dùng cho bước tạo gợi ý cuối, không vào train/val/test |
 | Ứng viên | Mua lại, bán chạy tuần, bán chạy theo nhóm tuổi, cùng product_code (màu khác), co-purchase |
 | Feature | 32 feature: hành vi khách (số giao dịch, độ gần, giá TB, tỉ lệ online, tuổi), sản phẩm (độ phổ biến, giá, thuộc tính), cặp khách×sản phẩm (đã mua bao nhiêu lần, cách đây bao lâu, độ hợp nhóm), cờ nguồn ứng viên |
@@ -109,7 +109,7 @@ graphical_appearance_name, index_group_name, detail_desc), `customers.csv` (cust
 | RF · toàn bộ khách | 89.886 | 0.0296 | 0.0303 |
 | RF · mở rộng ứng viên | 136.458 | 0.0299 | 0.0310 |
 | RF · 8 tuần lịch sử, 3 tuần nhãn | 398.166 | 0.0301 | 0.0310 |
-| **RF · 16 tuần lịch sử, 6 tuần nhãn** (`run_20261114_030759`, đang dùng) | **810.366** | **0.0311** | **0.0319** |
+| **RF · 16 tuần lịch sử, 6 tuần nhãn** (`run_20261117_040154`, đang dùng) | **810.366** | **0.0311** | **0.0319** |
 
 Run đang dùng cao hơn baseline mạnh nhất (BL2) 25,4% (val) và 25,5% (test). Phân tích lỗi (màn **Phân tích lỗi**): recall ứng viên 9,4% là giới hạn trên của ranker;
 khách cold start (22,2% khách tuần val với cửa sổ 16 tuần) chỉ đạt MAP@12 ≈ 0.009 so với 0.037–0.041 của khách có lịch sử; nhóm Accessories gợi ý kém nhất.
@@ -122,10 +122,10 @@ Thống kê mô tả toàn bộ dataset dùng trong báo cáo: `data_scientist/d
 
 ## 5. Kiểm thử
 
-`npm test` — 34 kiểm thử (`backend/tests/`), chạy trên DB tạm:
-xác thực & phân quyền theo role (kể cả `/predict` và đánh giá chỉ cho chính chủ), kiểm tra đầu vào (thiếu trường, số lượng ≤ 0, id sai định dạng, cấu hình ngoài miền, sản phẩm ngừng bán),
-luồng đặt hàng & tính tiền, tồn kho (trừ khi đặt, hoàn khi hủy, không vượt tồn kho), doanh số loại đơn hủy, nạp catalog giữ chỉnh sửa của Admin,
-gợi ý theo hành vi, đánh giá trên đơn web; công thức MAP/NDCG, chia theo thời gian, chống rò rỉ, lấy mẫu cố định.
+`npm test` — 39 kiểm thử (`backend/tests/`: 29 API + 10 pipeline ML), chạy trên DB tạm:
+xác thực & phân quyền theo role (kể cả `/predict` và đánh giá chỉ cho chính chủ, chặn DS ghi lượt xem/đánh giá), kiểm tra đầu vào (thiếu trường, số lượng ≤ 0, id sai định dạng, cấu hình ngoài miền, sản phẩm ngừng bán),
+luồng đặt hàng & tính tiền, tồn kho (trừ khi đặt, hoàn khi hủy, khóa hủy đơn hoàn tất, không vượt tồn kho), doanh số loại đơn hủy, nạp catalog giữ chỉnh sửa của Admin,
+gợi ý theo hành vi, đánh giá trên đơn web, Live Activity Track & giải thích XAI, bộ lập lịch chạy bù; công thức MAP/NDCG, chia theo thời gian, chống rò rỉ, lấy mẫu cố định.
 
 Đo độ trễ `/predict` (trên bản sao DB, không đụng dữ liệu thật): `python scripts/bench/bench_predict.py`.
 

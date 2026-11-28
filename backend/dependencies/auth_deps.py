@@ -47,3 +47,10 @@ async def require_data_scientist(current_user: User = Depends(get_current_user))
     if current_user.role_id not in (Role.DATA_SCIENTIST.value, Role.ADMIN.value):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Không đủ quyền truy cập. Yêu cầu quyền Data Scientist.")
     return current_user
+
+
+async def require_buyer(current_user: User = Depends(get_current_user)) -> User:
+    """Buyer hoặc Admin được thao tác mua hàng (giỏ, wishlist, đơn hàng); Data Scientist chỉ xem."""
+    if current_user.role_id not in (Role.BUYER.value, Role.ADMIN.value):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tài khoản Data Scientist không sử dụng chức năng mua hàng.")
+    return current_user

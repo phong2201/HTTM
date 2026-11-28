@@ -2,14 +2,15 @@
 marp: true
 theme: default
 paginate: true
-header: "CO5119 · Intelligent Systems — HUB Personalized Fashion Recommendation"
+header: "CO3041 · Intelligent Systems — HUB Personalized Fashion Recommendation"
 footer: "Random Forest Ranker on H&M Kaggle Dataset (31.8M Transactions)"
 ---
 
 # HUB — Hệ thống Gợi ý Thời trang Cá nhân hóa
 ### Two-Stage Candidate Generation · Random Forest Ranker · Real-time Session Re-ranking
 
-**Đồ án môn Hệ thống Thông minh (Intelligent Systems — CO5119)**
+**Đồ án môn Hệ thống Thông minh (Intelligent Systems — CO3041)**
+- **Nhóm thực hiện:** Tan Khanh Phong (2352911) · Nguyễn Tiến Minh (2352520) · Nguyễn Bùi Huỳnh Khương (2352223)
 - **Bài toán:** Dự đoán $\text{Top-12}$ sản phẩm thời trang mỗi khách hàng sẽ mua trong 7 ngày tới
 - **Dữ liệu thật 100%:** H&M Personalized Fashion Recommendations (Kaggle)
 - **Kiến trúc MVP:** React + Vite + TypeScript · FastAPI + SQLAlchemy · Scikit-learn Pipeline
@@ -25,7 +26,7 @@ footer: "Random Forest Ranker on H&M Kaggle Dataset (31.8M Transactions)"
   - Tính mùa vụ và xu hướng biến đổi theo từng tuần (*non-stationary*).
   - Nhiều biến thể màu sắc trên cùng một mã thiết kế (`product_code`).
 - **Bài toán Cold-start kép:**
-  - **22,2%** khách hàng trong tuần xác thực không có giao dịch ở 16 tuần trước đó (run `run_20261114_030759`).
+  - **22,2%** khách hàng trong tuần xác thực không có giao dịch ở 16 tuần trước đó (run đang dùng `run_20261117_040154`, giống hệt `run_20261114_030759`).
   - Khách mới đăng ký trên web cần được cá nhân hóa ngay từ những cú click đầu tiên.
 
 ---
@@ -39,7 +40,7 @@ footer: "Random Forest Ranker on H&M Kaggle Dataset (31.8M Transactions)"
 | **🛡️ Admin** | `kuroisme` / `123456` | Giám sát Dashboard doanh thu/đơn hàng, quản lý danh mục sản phẩm và tài khoản người dùng. |
 
 ```
-[Kaggle / Local ML Pipeline] ──(summary, recs, catalog, EDA)──▶ [FastAPI Backend + DB] ◀──▶ [React UI (18 màn Figma)]
+[Kaggle / Local ML Pipeline] ──(summary, recs, catalog, EDA)──▶ [FastAPI Backend + DB] ◀──▶ [React UI (14 trang)]
          ▲                                                             │
          └───────────────(app_events.csv: đơn mua trên web)────────────┘
 ```
@@ -56,7 +57,7 @@ footer: "Random Forest Ranker on H&M Kaggle Dataset (31.8M Transactions)"
   - Mọi đặc trưng và nguồn ứng viên của tuần bắt đầu tại $t_0$ chỉ được tính từ giao dịch trong cửa sổ 16 tuần **trước** $t_0$: $t_{\text{dat}} \in [t_0 - 112\text{ ngày}, t_0)$.
   - Được bảo chứng bằng Unit Test tự động: `test_feature_khong_doi_khi_them_du_lieu_tuong_lai`.
 
-![bg right:42% fit](data_scientist/runs/run_20261022_150442/reports/normalized/3_3_1_time_split.png)
+![bg right:42% fit](../../format_latex_vi/images/3_3_1_time_split.png)
 
 ---
 
@@ -81,7 +82,7 @@ footer: "Random Forest Ranker on H&M Kaggle Dataset (31.8M Transactions)"
 
 ### Offline Ranker (`hub_pipeline.py`)
 - **Mô hình:** `RandomForestClassifier(n_estimators=200, max_depth=12, min_samples_leaf=5)`.
-- **Lấy mẫu âm (Negative Downsampling 1:5):** Từ $14,63$ triệu dòng ứng viên $\rightarrow$ lấy $100\%$ mẫu dương + $5\times$ mẫu âm = **$398.166$ dòng huấn luyện**.
+- **Lấy mẫu âm (Negative Downsampling 1:5):** Từ $35,20$ triệu cặp ứng viên (6 tuần nhãn) $\rightarrow$ lấy $100\%$ mẫu dương ($135.061$) + $5\times$ mẫu âm = **$810.366$ dòng huấn luyện**.
 - **Chấm điểm xác suất:** Sắp xếp theo $\hat{p}(y=1 \mid u, i)$ xuất $\text{Top-50}$ ứng viên/khách vào bảng `user_recommendations`.
 
 ### Online Session Re-ranking (`session_rerank.py` tại API `/predict`)
@@ -92,34 +93,34 @@ footer: "Random Forest Ranker on H&M Kaggle Dataset (31.8M Transactions)"
 
 ---
 
-## Slide 7: Kết quả Thực nghiệm & Ablation Study (72.019 Khách Validation)
+## Slide 7: Kết quả Thực nghiệm & Lịch sử Cấu hình (72.019 Khách Validation)
 
-| Cấu hình Thực nghiệm | Dòng Train | Candidate Recall | Val MAP@12 | Val Recall@12 | Val NDCG@12 | Test MAP@12 |
+| Cấu hình Thực nghiệm | Dòng Train | Candidate Recall (micro) | Val MAP@12 | Val Recall@12 (macro) | Val NDCG@12 | Test MAP@12 |
 |---|---:|---:|---:|---:|---:|---:|
 | **BL1 · Top-12 Bán chạy tuần** | — | — | `0.00660` | `2.09%` | `0.01260` | `0.00875` |
 | **BL2 · Mua lại gần nhất (+Bestseller), lịch sử 16 tuần** | — | — | `0.02477` | `4.77%` | `0.03515` | `0.02545` |
-| **RF · Lấy mẫu 10% khách (4w hist)** | $7.386$ | `5.27%` | `0.02770` | `5.61%` | `0.04036` | `0.02904` |
-| **RF · Toàn bộ khách (1 tuần nhãn)** | $89.886$ | `6.17%` | `0.02961` | `5.93%` | `0.04289` | `0.03031` |
-| **RF · Mở rộng cỡ nguồn ứng viên** | $136.458$ | `9.43%` | `0.02987` | `6.23%` | `0.04394` | `0.03098` |
+| **RF · Lấy mẫu 10% khách (4w hist, 1w label)** | $7.386$ | `5.27%` | `0.02770` | `5.61%` | `0.04036` | `0.02904` |
+| **RF · Toàn bộ khách (8w hist, 1w label)** | $89.886$ | `6.17%` | `0.02961` | `5.93%` | `0.04289` | `0.03031` |
+| **RF · Mở rộng cỡ nguồn ứng viên (8w/1w)** | $136.458$ | `9.43%` | `0.02987` | `6.23%` | `0.04394` | `0.03098` |
 | **RF · 8 tuần lịch sử, 3 tuần nhãn** | $398.166$ | `9.43%` | `0.03014` | `6.27%` | `0.04430` | `0.03104` |
 | **RF · 16 tuần lịch sử, 6 tuần nhãn (Mô hình cuối)** | **$810.366$** | **`9.43%`** | **`0.03106`** | **`6.40%`** | **`0.04556`** | **`0.03193`** |
 
-- **Vượt trội so với Baseline:** Tăng **+25,4% MAP@12** (Val) và **+25,5%** (Test) so với Baseline mạnh nhất ($\text{BL2}$); gấp **4,70 lần** so với gợi ý bán chạy ($\text{BL1}$) trên Validation.
-- **Top-3 Đặc trưng quan trọng nhất:** `ca_days_since` (**17,42%**), `a_cnt_1w` (**8,96%**), `ca_cnt` (**7,47%**).
+- **Vượt trội so với Baseline:** Tăng **+25,4% MAP@12** (Val) và **+25,5%** (Test) so với Baseline mạnh nhất ($\text{BL2}$); tăng **+370,3%** (Val) / **+265,0%** (Test) so với gợi ý bán chạy ($\text{BL1}$).
+- **Top-3 Đặc trưng quan trọng nhất (MDI):** `ca_days_since` (**19,7%**), `a_cnt_1w` (**12,4%**), `c_code_cnt` (**9,3%**).
 
 ---
 
 ## Slide 8: Phân tích Lỗi (Error Analysis) & Bài học Khoa học
 
-1. **Hiệu năng theo Phân khúc Khách hàng:**
-   - **Cold start ($37,8\%$ khách):** $\text{MAP}@12 = \mathbf{0.00818}$ (cao hơn $\text{BL1}$ nhờ nguồn bán chạy theo nhóm tuổi `src_agebest`).
-   - **Khách có lịch sử ($\ge 1$ giao dịch, $62,2\%$ khách):** $\text{MAP}@12$ nhảy vọt lên **$\mathbf{0.0427 \rightarrow 0.0449}$** ($\text{Recall}@12$ lên tới **$9,51\%$**).
+1. **Hiệu năng theo Phân khúc Khách hàng (tuần xác thực, 72.019 khách):**
+   - **Cold start ($22,2\%$ — $15.967$ khách):** $\text{MAP}@12 = \mathbf{0.00942}$, $\text{Recall}@12 = 2,68\%$ (vượt $\text{BL1}$ nhờ kênh bán chạy theo nhóm tuổi `src_agebest`).
+   - **Khách có lịch sử ($\ge 1$ giao dịch, $77,8\%$ khách):** $\text{MAP}@12$ đạt **$\mathbf{0.03655 \rightarrow 0.04145}$** ($\text{Recall}@12$ đạt **$7,06\% \rightarrow 7,63\%$**).
 2. **Nút thắt Độ phủ Ứng viên (Candidate Recall Bottleneck):**
-   - 100 ứng viên/khách thu hồi được **$9,43\%$ (Val)** và **$10,07\%$ (Test)** tổng giao dịch thực tế.
-   - Riêng bộ xếp hạng Random Forest đã giữ lại được **$6,27\% / 9,43\% \approx 66,5\%$** lượng sản phẩm đúng vào trong Top-12!
-3. **Hiệu năng theo Nhóm Sản phẩm:**
-   - Tốt nhất ở trang phục chính: *Garment Lower body* ($\text{Recall}@12 = 8,11\%$), *Garment Upper body* ($4,54\%$).
-   - Thấp nhất ở *Accessories* ($\text{Recall}@12 = 0,83\%$) do tính chất mua ngẫu hứng.
+   - 100 ứng viên/khách bao phủ **$9,43\%$ (Val)** và **$9,95\%$ (Test)** tổng các cặp giao dịch mua phân biệt (micro candidate recall).
+   - Bộ xếp hạng Random Forest đạt **$\text{Recall}@12 = 6,40\%$ (Val)** và **$6,74\%$ (Test)** (macro theo khách) — giới hạn chính hiện tại nằm ở tầng truy hồi ứng viên.
+3. **Hiệu năng theo Nhóm Sản phẩm (tuần xác thực):**
+   - Tốt nhất ở trang phục chính: *Garment Lower body* ($\text{Recall}@12 = 8,03\%$), *Garment Upper body* ($4,63\%$).
+   - Thấp nhất trong các nhóm lớn ở *Accessories* ($\text{Recall}@12 = 0,88\%$) do tính chất mua ngẫu hứng.
 
 ---
 
@@ -132,9 +133,10 @@ npm run dev   # Chạy đồng thời Backend (port 8000) & Frontend (port 5173)
 ```
 
 ### Bước 2: Demo Vai trò Data Scientist (`ds_demo` / `123456`)
+*(Đăng nhập trên form chung — hệ thống tự nhận diện role và điều hướng vào `/data-science`)*
 1. **Màn hình EDA & Tiền xử lý:** Trình diễn 10 biểu đồ phân phối gốc & sau chuẩn hóa + thẻ Xu hướng tuần cuối.
-2. **Màn hình Model Metrics:** Chỉ rõ bảng đối sánh Random Forest (`MAP@12 = 0.0311`) vượt xa Baseline 1 (`0.0066`) và Baseline 2 (`0.0248`).
-3. **Màn hình Phân tích lỗi:** Trình diễn biểu đồ Cold-start vs Active, Feature Importance và Candidate Recall.
+2. **Màn hình Model Metrics:** Chỉ rõ bảng đối sánh Random Forest (`MAP@12 = 0.0319` test / `0.0311` val) vượt xa Baseline 1 (`0.0088`) và Baseline 2 (`0.0255`), biểu đồ **Tiến hóa MAP@12 qua các phiên bản**, **Nhật ký hoạt động Web thực tế (Live Track 2026)** tách biệt dữ liệu 2020 và bấm 1 dòng để mở **Ngăn kéo giải thích gợi ý XAI (RF Base + Session Rerank)**.
+3. **Màn hình Phân tích lỗi:** Trình diễn bảng phân tích theo nhóm khách (Cold-start vs Active), Feature Importance và Candidate Recall.
 4. **Màn hình Lịch chạy & Huấn luyện:** Giải thích cấu hình siêu tham số RF, lịch chạy tự động 02:00 và cơ chế bảo vệ khi model kém hơn baseline.
 
 ### Bước 3: Demo Vai trò Buyer (`buyer_demo` / `123456`) & Admin (`kuroisme` / `123456`)
@@ -148,7 +150,7 @@ npm run dev   # Chạy đồng thời Backend (port 8000) & Frontend (port 5173)
 ## Slide 10: Bộ Câu hỏi & Trả lời Phản biện (Q&A Defense Cheat Sheet — Phần 1)
 
 **❓ Câu 1: Tại sao nhóm chọn Random Forest làm Ranker mà không dùng Collaborative Filtering (Matrix Factorization / kNN) đơn thuần?**
-> **Trả lời:** Matrix Factorization hoặc User-Item kNN thuần túy gặp 2 hạn chế lớn trên tập H&M: (1) Ma trận $1,37\text{M} \times 105\text{K}$ quá thưa và tính mùa vụ thời trang thay đổi từng tuần làm ma trận phân rã nhanh chóng lỗi thời; (2) Khó tích hợp đồng thời các đặc trưng liên tục như khoảng cách ngày mua (`ca_days_since`), độ lệch giá (`price_diff`) và nhóm tuổi. Với kiến trúc **Two-Stage**, bước 1 đã thu hồi ứng viên bằng Co-purchase (bản chất là Item-Item CF), còn bước 2 dùng **Random Forest** kết hợp cả tín hiệu CF lẫn 32 đặc trưng nội dung & thời gian, giúp tăng $+20,7\%$ $\text{MAP}@12$ so với chỉ dùng lịch sử mua lại.
+> **Trả lời:** Matrix Factorization hoặc User-Item kNN thuần túy gặp 2 hạn chế lớn trên tập H&M: (1) Ma trận $1,37\text{M} \times 105\text{K}$ quá thưa và tính mùa vụ thời trang thay đổi từng tuần làm ma trận phân rã nhanh chóng lỗi thời; (2) Khó tích hợp đồng thời các đặc trưng liên tục như khoảng cách ngày mua (`ca_days_since`), độ lệch giá (`price_diff`) và nhóm tuổi. Với kiến trúc **Two-Stage**, bước 1 đã thu hồi ứng viên bằng Co-purchase (bản chất là Item-Item CF), còn bước 2 dùng **Random Forest** kết hợp cả tín hiệu CF lẫn 32 đặc trưng nội dung & thời gian, giúp tăng $+25,4\%$ $\text{MAP}@12$ (Val) và $+25,5\%$ (Test) so với chỉ dùng lịch sử mua lại.
 
 **❓ Câu 2: Làm sao nhóm đảm bảo hoàn toàn không bị Data Leakage (rò rỉ dữ liệu) khi tạo 32 features?**
 > **Trả lời:** Trong `hub_pipeline.py`, hàm `week_dataset(tx, ..., start)` tách biệt hoàn toàn: nhãn (`labels_for`) chỉ lấy trong $[start, start + 7\text{ ngày})$, còn lịch sử (`history_for`) chỉ lấy nghiêm ngặt $t_{\text{dat}} < start$. Hơn nữa, nhóm đã viết kiểm thử tự động `test_feature_khong_doi_khi_them_du_lieu_tuong_lai` trong `test_pipeline.py`: chèn thêm giao dịch vào tuần nhãn rồi tính lại toàn bộ 32 features, kết quả ma trận đặc trưng không thay đổi bất kỳ con số nào.
@@ -172,6 +174,6 @@ npm run dev   # Chạy đồng thời Backend (port 8000) & Frontend (port 5173)
 - **Đáp ứng 100% tiêu chí Rubric môn Intelligent Systems:**
   - **Dữ liệu thật 100%** (H&M Kaggle 31,8M giao dịch), xử lý tối ưu bộ nhớ và chống rò rỉ dữ liệu tuyệt đối.
   - **Mô hình Học máy thực chất:** Two-stage Candidate Generation + Random Forest Ranker (32 features) vượt Baseline mạnh nhất $+25,4\%$ (Val).
-  - **Hệ thống MVP hoàn chỉnh:** 3 Roles (Buyer, Admin, Data Scientist), 18 màn hình chuẩn Figma, tích hợp Online Session Re-ranking và vòng lặp phản hồi khép kín.
-  - **Chất lượng phần mềm:** Vượt qua **34/34 bài kiểm thử tự động (`pytest`)** và kiểm tra kiểu tĩnh TypeScript (`npm run build`).
+  - **Hệ thống MVP hoàn chỉnh:** 3 Roles (Buyer, Admin, Data Scientist), 14 trang ứng dụng React, tích hợp Online Session Re-ranking, Live Track/XAI và vòng lặp phản hồi khép kín.
+  - **Chất lượng phần mềm:** Vượt qua **39/39 bài kiểm thử tự động (`pytest`)** và kiểm tra kiểu tĩnh TypeScript (`npm run build`).
 

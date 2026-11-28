@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session, joinedload
 from uuid import UUID
 
 from database import get_db
-from dependencies.auth_deps import get_current_user, require_admin
+from dependencies.auth_deps import require_admin, require_buyer
 from models.user_model import User
 from models.cart_model import Cart
 from models.order_model import Order, OrderItem, OrderStatus
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/orders", tags=["Orders"])
 @router.post("", response_model=OrderResponse, status_code=status.HTTP_201_CREATED)
 async def create_order(
     order_in: OrderCreate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_buyer),
     db: Session = Depends(get_db),
 ):
     if not order_in.items:
@@ -71,12 +71,12 @@ async def create_order(
 
 @router.get("/me", response_model=list[OrderResponse])
 async def get_my_orders(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_buyer),
     db: Session = Depends(get_db),
 ):
     return (
         db.query(Order)
-        .options(joinedload(Order.items).joinedload(OrderItem.product))
+        .options(joinedload(Order.user), joinedload(Order.items).joinedload(OrderItem.product))
         .filter(Order.user_id == current_user.id)
         .order_by(Order.order_date.desc())
         .all()
@@ -90,7 +90,7 @@ async def get_all_orders(
 ):
     return (
         db.query(Order)
-        .options(joinedload(Order.items).joinedload(OrderItem.product))
+        .options(joinedload(Order.user), joinedload(Order.items).joinedload(OrderItem.product))
         .order_by(Order.order_date.desc())
         .limit(100)
         .all()
@@ -113,17 +113,26 @@ async def update_order_status(
         raise HTTPException(status_code=422, detail="Trạng thái đơn hàng không hợp lệ")
 
     old_status = order.status
+    if old_status == OrderStatus.COMPLETED and new_status != OrderStatus.COMPLETED:
+        raise HTTPException(status_code=409, detail="Đơn hàng đã hoàn tất không thể đổi trạng thái")
     if new_status == OrderStatus.CANCELLED and old_status != OrderStatus.CANCELLED:
         # Hủy đơn → hoàn hàng vào kho
         for item in order.items:
             inventory_service.release(db, item.product_id, item.quantity)
     elif old_status == OrderStatus.CANCELLED and new_status != OrderStatus.CANCELLED:
-        # Mở lại đơn đã hủy → trừ kho lại, thiếu hàng thì không cho mở
+        # Mở lại đơn đã hủy → kiểm tra sản phẩm còn bán và trừ kho lại
         for item in order.items:
+            if not item.product or not item.product.is_active:
+                db.rollback()
+                raise HTTPException(status_code=422, detail="Không thể mở lại đơn vì có sản phẩm đã ngừng bán")
             if not inventory_service.reserve(db, item.product_id, item.quantity):
                 db.rollback()
                 raise HTTPException(status_code=409, detail="Không đủ hàng trong kho để mở lại đơn đã hủy")
     order.status = new_status
     db.commit()
-    db.refresh(order)
-    return order
+    return (
+        db.query(Order)
+        .options(joinedload(Order.user), joinedload(Order.items).joinedload(OrderItem.product))
+        .filter(Order.id == order.id)
+        .first()
+    )

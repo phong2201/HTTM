@@ -46,5 +46,7 @@ class ProductQuantityUpdate(BaseModel):
 
 class ProductResponse(ICTBaseModel, ProductBase):
     id: UUID
+    rating_avg: Optional[float] = None
+    review_count: int = 0
     created_at: datetime
     updated_at: datetime

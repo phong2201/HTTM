@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { toast } from 'sonner';
 import { apiService, CATALOG_LIMIT } from '@/services/api';
 import { useAuth } from '@/context/AuthContext';
+import { useLanguage } from '@/context/LanguageContext';
+import { ROLE, roleOf } from '@/config/roles';
 import { toProduct, type CartItem, type Product } from '@/lib/product';
 import { errorMessage } from '@/lib/format';
 
@@ -27,7 +29,9 @@ interface ShopContextType {
 const ShopContext = createContext<ShopContextType | undefined>(undefined);
 
 export function ShopProvider({ children }: { children: ReactNode }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const { tr } = useLanguage();
+  const canBuy = isAuthenticated && roleOf(user?.role_id) !== ROLE.DATA_SCIENTIST;
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState<string | null>(null);
@@ -36,7 +40,12 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [wishlistIds, setWishlistIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated) {
+      setProducts([]);
+      setProductsError(null);
+      setProductsLoading(false);
+      return;
+    }
     let active = true;
     setProductsLoading(true);
     apiService.getProducts(0, CATALOG_LIMIT)
@@ -45,34 +54,38 @@ export function ShopProvider({ children }: { children: ReactNode }) {
         setProducts(items.map(toProduct));
         setProductsError(null);
       })
-      .catch((error) => active && setProductsError(errorMessage(error, 'Không tải được sản phẩm')))
+      .catch((error) => active && setProductsError(errorMessage(error, tr('Không tải được sản phẩm', 'Failed to load products'))))
       .finally(() => active && setProductsLoading(false));
     return () => {
       active = false;
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, tr]);
 
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (!canBuy) {
       setCartItems([]);
       setWishlistIds(new Set());
       return;
     }
+    let active = true;
     apiService.getCart()
-      .then((items) => setCartItems(items
+      .then((items) => active && setCartItems(items
         .filter((item) => item.product)
         .map((item) => ({ ...toProduct(item.product!), quantity: item.quantity }))))
       .catch((error) => console.error('Load cart API error:', error));
     apiService.getWishlist()
-      .then((items) => setWishlistIds(new Set(items.map((item) => item.product_id))))
+      .then((items) => active && setWishlistIds(new Set(items.map((item) => item.product_id))))
       .catch((error) => console.error('Load wishlist API error:', error));
-  }, [isAuthenticated]);
+    return () => {
+      active = false;
+    };
+  }, [canBuy]);
 
   const addToCart = useCallback(async (product: Product) => {
     try {
       await apiService.addToCart(product.id, 1);
     } catch (error) {
-      toast.error(errorMessage(error, 'Không thêm được vào giỏ'));
+      toast.error(errorMessage(error, tr('Không thêm được vào giỏ', 'Failed to add to cart')));
       return;
     }
     setCartItems((prev) => {
@@ -81,25 +94,25 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       return [...prev, { ...product, quantity: 1 }];
     });
     setIsCartOpen(true);
-  }, []);
+  }, [tr]);
 
   const updateQuantity = useCallback(async (id: string, quantity: number) => {
     try {
       await apiService.updateCartItem(id, quantity);
       setCartItems((prev) => prev.map((item) => (item.id === id ? { ...item, quantity } : item)));
     } catch (error) {
-      toast.error(errorMessage(error, 'Không cập nhật được giỏ hàng'));
+      toast.error(errorMessage(error, tr('Không cập nhật được giỏ hàng', 'Failed to update cart')));
     }
-  }, []);
+  }, [tr]);
 
   const removeFromCart = useCallback(async (id: string) => {
     try {
       await apiService.removeCartItem(id);
       setCartItems((prev) => prev.filter((item) => item.id !== id));
     } catch (error) {
-      toast.error(errorMessage(error, 'Không xóa được sản phẩm khỏi giỏ'));
+      toast.error(errorMessage(error, tr('Không xóa được sản phẩm khỏi giỏ', 'Failed to remove item from cart')));
     }
-  }, []);
+  }, [tr]);
 
   /** Trả về trạng thái mới (true = đang trong wishlist). */
   const toggleWishlist = useCallback(async (product: Product) => {
@@ -108,7 +121,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       if (liked) await apiService.removeWishlistItem(product.id);
       else await apiService.addToWishlist(product.id);
     } catch (error) {
-      toast.error(errorMessage(error, 'Không cập nhật được wishlist'));
+      toast.error(errorMessage(error, tr('Không cập nhật được wishlist', 'Failed to update wishlist')));
       return liked;
     }
     setWishlistIds((prev) => {
@@ -118,7 +131,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       return next;
     });
     return !liked;
-  }, [wishlistIds]);
+  }, [wishlistIds, tr]);
 
   const value = useMemo<ShopContextType>(() => ({
     products,

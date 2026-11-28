@@ -1,9 +1,17 @@
+import sys
 import uvicorn
 from contextlib import asynccontextmanager
+
+# Windows + concurrently chạy qua pipe mặc định dùng cp1252 → ép UTF-8 để log tiếng Việt không văng UnicodeEncodeError
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
+from sqlalchemy import inspect, text
 
 from database import engine, Base
 from database import SessionLocal
@@ -21,14 +29,22 @@ from services import sales_service
 Base.metadata.create_all(bind=engine)
 
 
+def ensure_schema_columns():
+    cols = {c["name"] for c in inspect(engine).get_columns("feedbacks")}
+    with engine.begin() as conn:
+        if "comment" not in cols:
+            conn.execute(text("ALTER TABLE feedbacks ADD COLUMN comment TEXT"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_feedbacks_product_id ON feedbacks (product_id)"))
+
+
+ensure_schema_columns()
+
+
 def ensure_default_admin():
     db = SessionLocal()
     try:
         admin = db.query(User).filter(User.username == "kuroisme").first()
-        if admin:
-            admin.role_id = Role.ADMIN
-            admin.password_hash = get_password_hash("123456")
-        else:
+        if not admin:
             admin = User(
                 username="kuroisme",
                 email="kuroisme@example.com",
@@ -36,7 +52,7 @@ def ensure_default_admin():
                 role_id=Role.ADMIN,
             )
             db.add(admin)
-        db.commit()
+            db.commit()
     finally:
         db.close()
 
@@ -63,9 +79,17 @@ IMAGES_DIR = PROJECT_ROOT / "data_scientist" / "images"
 if IMAGES_DIR.exists():
     app.mount("/images", StaticFiles(directory=str(IMAGES_DIR)), name="images")
 
+from core.config import settings
+
+_allowed_origins = list(dict.fromkeys([
+    settings.PUBLIC_BASE_URL.rstrip("/"),
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]))
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], 
+    allow_origins=_allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, BackgroundTasks, status
 from sqlalchemy.orm import Session
 from database import get_db
-from dependencies.auth_deps import ensure_self_or_admin, get_current_user
+from dependencies.auth_deps import ensure_self_or_admin, get_current_user, require_buyer
 from models.user_model import User
 from schemas.feedback_schema import FeedbackResponse, FeedbackCreate, FeedbackUpdate
 from services import feedback_service
@@ -15,7 +15,7 @@ async def create_feedback(
     user_id: UUID, 
     feedback_in: FeedbackCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_buyer),
 ):
     """
     API gửi đánh giá sản phẩm (1-5 sao).
@@ -26,7 +26,8 @@ async def create_feedback(
         user_id, 
         feedback_in.product_id, 
         feedback_in.rank, 
-        db
+        db,
+        feedback_in.comment,
     )
 
 
@@ -56,11 +57,14 @@ async def update_feedback(
     product_id: UUID,
     feedback_in: FeedbackUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_buyer),
 ):
     """API cập nhật số sao (rank) cho một đánh giá đã tồn tại."""
     ensure_self_or_admin(user_id, current_user)
-    return await feedback_service.update_feedback_logic(user_id, product_id, feedback_in.rank, db)
+    return await feedback_service.update_feedback_logic(
+        user_id, product_id, feedback_in.rank, db, feedback_in.comment,
+        update_comment="comment" in feedback_in.model_fields_set,
+    )
 
 
 @router.delete("/{user_id}/{product_id}")
@@ -68,7 +72,7 @@ async def delete_feedback(
     user_id: UUID,
     product_id: UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_buyer),
 ):
     """API xóa vĩnh viễn một đánh giá."""
     ensure_self_or_admin(user_id, current_user)

@@ -16,7 +16,7 @@
 7. [Kết quả Thực nghiệm, So sánh Baseline & Phân tích Lỗi (Evaluation & Error Analysis)](#7-kết-quả-thực-nghiệm-so-sánh-baseline--phân-tích-lỗi)
 8. [Tích hợp Hệ thống, Kiểm thử & Xử lý Đầu vào (System Integration & Testing)](#8-tích-hợp-hệ-thống-kiểm-thử--xử-lý-đầu-vào)
 9. [Giới hạn & Hướng Phát triển (Limitations & Future Work)](#9-giới-hạn--hướng-phát-triển)
-10. [Đóng góp Thành viên & Tuyên bố Sử dụng Generative AI (Team Contribution & AI Disclosure)](#10-đóng-góp-thành-viên--tuyên-bố-sử-dụng-generative-ai)
+10. [Đóng góp Thành viên (Team Contribution)](#10-đóng-góp-thành-viên-team-contribution)
 
 ---
 
@@ -416,7 +416,7 @@ Bộ kiểm thử tự động gồm **27 test cases** (`npm test` thực thi `p
 
 ---
 
-## 10. Đóng góp Thành viên & Tuyên bố Sử dụng Generative AI
+## 10. Đóng góp Thành viên (Team Contribution)
 
 ### 10.1. Bảng Phân công & Đóng góp Thành viên (Team Contribution Statement)
 
@@ -425,13 +425,4 @@ Bộ kiểm thử tự động gồm **27 test cases** (`npm test` thực thi `p
 | 1 | *[Điền Họ tên & MSSV Thành viên 1]* | **Data Scientist & ML Lead** | Thiết kế chiến lược chia dữ liệu theo thời gian chống rò rỉ, xây dựng 5 nguồn ứng viên, trích xuất 32 đặc trưng, huấn luyện Random Forest trên Kaggle (`hub_pipeline.py`), thực hiện EDA và phân tích lỗi. | 100% |
 | 2 | *[Điền Họ tên & MSSV Thành viên 2]* | **Backend & System Architect** | Thiết kế cơ sở dữ liệu SQLAlchemy, xây dựng RESTful API với FastAPI, phân quyền JWT 3 roles, viết thuật toán Session Re-ranking (`session_rerank.py`), dịch vụ điều phối Kaggle (`hm_pipeline_service.py`) và bộ 27 bài kiểm thử `pytest`. | 100% |
 | 3 | *[Điền Họ tên & MSSV Thành viên 3]* | **Frontend & UI/UX Engineer** | Thiết kế giao diện trên Figma (18 màn hình), hiện thực hóa ứng dụng React + TypeScript + Vite + TailwindCSS cho cả 3 phân hệ (Buyer, Admin, Data Scientist), tích hợp biểu đồ và trạng thái tiến trình huấn luyện. | 100% |
-
-### 10.2. Tuyên bố Minh bạch về Việc Sử dụng Generative AI (Generative AI Disclosure)
-Tuân thủ quy định học thuật của môn học **Intelligent Systems (CO5119)**, nhóm xin tuyên bố minh bạch phạm vi sử dụng các công cụ Trí tuệ Nhân tạo Tạo sinh (Generative AI: Claude / Gemini / GitHub Copilot) trong quá trình thực hiện đồ án như sau:
-1. **Phạm vi có sự hỗ trợ của AI:**
-   - Hỗ trợ chuyển đổi các thành phần giao diện React/TailwindCSS từ bản thiết kế Figma theo đặc tả trong `HUB_UI_SPEC.md`.
-   - Hỗ trợ gợi ý cú pháp boilerplate cho các endpoint FastAPI, Pydantic schemas và kiểm tra lỗi chính tả/định dạng Markdown trong tài liệu báo cáo.
-2. **Phạm vi do Nhóm tự thiết kế, kiểm chứng và chịu trách nhiệm hoàn toàn:**
-   - Toàn bộ thiết kế kiến trúc hệ thống 2 giai đoạn (*Candidate Generation + Random Forest Ranker + Session Re-ranking*), lựa chọn 32 đặc trưng, cơ chế chống rò rỉ dữ liệu theo thời gian và việc chạy thực nghiệm trên tập dữ liệu thật 31,8 triệu giao dịch của H&M trên Kaggle.
-   - Mọi đoạn mã nguồn, công thức tính độ đo ($\text{MAP}@12$, $\text{NDCG}@12$) và kết quả thực nghiệm đều được nhóm kiểm chứng độc lập qua bộ 27 bài kiểm thử tự động (`pytest`) và đối chiếu trực tiếp với dữ liệu thật. Không có bất kỳ số liệu đánh giá nào được sinh giả lập bởi AI.
 

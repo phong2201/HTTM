@@ -4,12 +4,14 @@ import { Button } from '@/app/components/ui/button';
 import { cn } from '@/app/components/ui/utils';
 import { EmptyState, EMPTY } from '@/components/common/EmptyState';
 import { ProductImage } from '@/components/common/ProductImage';
+import { useLanguage } from '@/context/LanguageContext';
 import { useShop } from '@/context/ShopContext';
 import { formatPrice } from '@/lib/format';
 
 /** Màn 07 · Giỏ hàng (drawer phải 448px, overlay đen 50%). */
 export function CartDrawer() {
   const { isCartOpen, closeCart, cartItems, cartTotal, updateQuantity, removeFromCart } = useShop();
+  const { tr } = useLanguage();
   const navigate = useNavigate();
 
   const checkout = () => {
@@ -31,8 +33,8 @@ export function CartDrawer() {
         )}
       >
         <div className="flex items-center justify-between border-b border-border p-5">
-          <h2 className="text-xl font-bold">Giỏ hàng ({cartItems.length})</h2>
-          <button onClick={closeCart} className="rounded-lg p-2 hover:bg-canvas" aria-label="Đóng giỏ hàng">
+          <h2 className="text-xl font-bold">{tr('Giỏ hàng', 'Cart')} ({cartItems.length})</h2>
+          <button onClick={closeCart} className="rounded-lg p-2 hover:bg-canvas" aria-label={tr('Đóng giỏ hàng', 'Close cart')}>
             <X className="size-5" />
           </button>
         </div>
@@ -48,14 +50,14 @@ export function CartDrawer() {
                   <p className="line-clamp-2 text-sm font-semibold">{item.name}</p>
                   <p className="mt-1 font-bold text-primary">{formatPrice(item.price)}</p>
                   <div className="mt-auto flex items-center gap-1">
-                    <button onClick={() => updateQuantity(item.id, Math.max(1, item.quantity - 1))} className="rounded-md border border-border-strong bg-card p-1 hover:bg-canvas" aria-label="Giảm">
+                    <button onClick={() => updateQuantity(item.id, Math.max(1, item.quantity - 1))} className="rounded-md border border-border-strong bg-card p-1 hover:bg-canvas" aria-label={tr('Giảm', 'Decrease')}>
                       <Minus className="size-3.5" />
                     </button>
                     <span className="w-8 text-center text-sm font-semibold">{item.quantity}</span>
-                    <button onClick={() => updateQuantity(item.id, item.quantity + 1)} className="rounded-md border border-border-strong bg-card p-1 hover:bg-canvas" aria-label="Tăng">
+                    <button onClick={() => updateQuantity(item.id, item.quantity + 1)} className="rounded-md border border-border-strong bg-card p-1 hover:bg-canvas" aria-label={tr('Tăng', 'Increase')}>
                       <Plus className="size-3.5" />
                     </button>
-                    <button onClick={() => removeFromCart(item.id)} className="ml-auto rounded-md p-1.5 text-danger hover:bg-danger-soft" aria-label="Xóa">
+                    <button onClick={() => removeFromCart(item.id)} className="ml-auto rounded-md p-1.5 text-danger hover:bg-danger-soft" aria-label={tr('Xóa', 'Remove')}>
                       <Trash2 className="size-4" />
                     </button>
                   </div>
@@ -68,18 +70,18 @@ export function CartDrawer() {
         {cartItems.length > 0 && (
           <div className="space-y-3 border-t border-border p-5">
             <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Tạm tính</span>
+              <span className="text-muted-foreground">{tr('Tạm tính', 'Subtotal')}</span>
               <span className="font-semibold">{formatPrice(cartTotal)}</span>
             </div>
             <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Phí vận chuyển</span>
-              <span className="font-semibold text-success">Miễn phí</span>
+              <span className="text-muted-foreground">{tr('Phí vận chuyển', 'Shipping')}</span>
+              <span className="font-semibold text-success">{tr('Miễn phí', 'Free')}</span>
             </div>
             <div className="flex justify-between border-t border-border pt-3 text-xl font-bold">
-              <span>Tổng cộng</span>
+              <span>{tr('Tổng cộng', 'Total')}</span>
               <span className="text-primary">{formatPrice(cartTotal)}</span>
             </div>
-            <Button size="lg" className="w-full" onClick={checkout}>Thanh toán</Button>
+            <Button size="lg" className="w-full" onClick={checkout}>{tr('Thanh toán', 'Checkout')}</Button>
           </div>
         )}
       </aside>

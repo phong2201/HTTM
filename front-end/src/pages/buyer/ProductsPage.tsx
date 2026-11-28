@@ -9,6 +9,7 @@ import { NativeSelect, controlClass } from '@/components/common/Field';
 import { Notice } from '@/components/common/Notice';
 import { ProductCard } from '@/components/product/ProductCard';
 import { ProductGrid } from '@/components/product/ProductGrid';
+import { useLanguage } from '@/context/LanguageContext';
 import { useShop } from '@/context/ShopContext';
 import { apiService } from '@/services/api';
 import { INDEX_GROUPS, toProduct, uniqueValues, type Product } from '@/lib/product';
@@ -17,17 +18,17 @@ import { errorMessage } from '@/lib/format';
 const PAGE_SIZE = 20;
 
 const SORTS = {
-  bestseller: 'Bán chạy tuần',
-  price_asc: 'Giá tăng',
-  price_desc: 'Giá giảm',
-  newest: 'Mới nhất',
+  bestseller: { vi: 'Bán chạy tuần', en: 'Weekly bestsellers' },
+  price_asc: { vi: 'Giá tăng', en: 'Price: Low to High' },
+  price_desc: { vi: 'Giá giảm', en: 'Price: High to Low' },
+  newest: { vi: 'Mới nhất', en: 'Newest' },
 } as const;
 type SortKey = keyof typeof SORTS;
 
 const FILTERS = [
-  { key: 'index_group', label: 'Danh mục' },
-  { key: 'product_group', label: 'Nhóm sản phẩm' },
-  { key: 'colour', label: 'Màu sắc' },
+  { key: 'index_group', vi: 'Danh mục', en: 'Category' },
+  { key: 'product_group', vi: 'Nhóm sản phẩm', en: 'Product group' },
+  { key: 'colour', vi: 'Màu sắc', en: 'Colour' },
 ] as const;
 type FilterKey = 'q' | (typeof FILTERS)[number]['key'];
 
@@ -44,6 +45,7 @@ function sortProducts(items: Product[], sort: SortKey): Product[] {
 export function ProductsPage() {
   const [params, setParams] = useSearchParams();
   const { products: catalog } = useShop();
+  const { lang, tr } = useLanguage();
   const [results, setResults] = useState<Product[] | null>(null);
   const [error, setError] = useState('');
 
@@ -63,7 +65,7 @@ export function ProductsPage() {
     setResults(null);
     apiService.searchProducts({ q: applied.q, index_group: applied.index_group, product_group: applied.product_group, colour: applied.colour })
       .then((items) => { setResults(items.map(toProduct)); setError(''); })
-      .catch((err) => { setResults([]); setError(errorMessage(err, 'Không tải được sản phẩm')); });
+      .catch((err) => { setResults([]); setError(errorMessage(err, tr('Không tải được sản phẩm', 'Failed to load products'))); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterKey]);
 
@@ -95,23 +97,29 @@ export function ProductsPage() {
 
   return (
     <Container className="py-8">
-      <PageHeader title="Tất cả sản phẩm" description={`${results ? sorted.length : '—'} sản phẩm thời trang`} />
+      <PageHeader
+        title={tr('Tất cả sản phẩm', 'All Products')}
+        description={`${results ? sorted.length : '—'} ${tr('sản phẩm thời trang', 'fashion articles')}`}
+      />
 
       <form onSubmit={applyFilters} className="mb-3 grid gap-3 rounded-[10px] bg-card p-4 shadow-card md:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr_1fr_auto]">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
-          <input value={draft.q} onChange={(e) => setDraft({ ...draft, q: e.target.value })} placeholder="Tìm kiếm" className={cn(controlClass, 'pl-9 placeholder:text-faint')} />
+          <input value={draft.q} onChange={(e) => setDraft({ ...draft, q: e.target.value })} placeholder={tr('Tìm kiếm', 'Search')} className={cn(controlClass, 'pl-9 placeholder:text-faint')} />
         </div>
-        {FILTERS.map(({ key, label }) => (
-          <NativeSelect key={key} aria-label={label} value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}>
-            <option value="">{label}</option>
-            {options[key].map((value) => <option key={value} value={value}>{value}</option>)}
-          </NativeSelect>
-        ))}
-        <NativeSelect aria-label="Sắp xếp" value={sort} onChange={(e) => update({ sort: e.target.value === 'bestseller' ? '' : e.target.value })}>
-          {Object.entries(SORTS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        {FILTERS.map(({ key, vi, en }) => {
+          const label = lang === 'en' ? en : vi;
+          return (
+            <NativeSelect key={key} aria-label={label} value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}>
+              <option value="">{label}</option>
+              {options[key].map((value) => <option key={value} value={value}>{value}</option>)}
+            </NativeSelect>
+          );
+        })}
+        <NativeSelect aria-label={tr('Sắp xếp', 'Sort')} value={sort} onChange={(e) => update({ sort: e.target.value === 'bestseller' ? '' : e.target.value })}>
+          {Object.entries(SORTS).map(([key, labels]) => <option key={key} value={key}>{labels[lang]}</option>)}
         </NativeSelect>
-        <Button type="submit">Lọc</Button>
+        <Button type="submit">{tr('Lọc', 'Filter')}</Button>
       </form>
 
       {chips.length > 0 && (
@@ -124,11 +132,11 @@ export function ProductsPage() {
         </div>
       )}
 
-      {error && <Notice tone="destructive" className="mb-4">Không kết nối được API sản phẩm: {error}</Notice>}
+      {error && <Notice tone="destructive" className="mb-4">{tr('Không kết nối được API sản phẩm', 'Cannot connect to products API')}: {error}</Notice>}
 
       <div className="mt-5">
         {results === null ? (
-          <p className="text-sm text-muted-foreground">Đang tải sản phẩm...</p>
+          <p className="text-sm text-muted-foreground">{tr('Đang tải sản phẩm...', 'Loading products...')}</p>
         ) : visible.length === 0 ? (
           <EmptyState {...EMPTY.products} />
         ) : (
@@ -142,19 +150,20 @@ export function ProductsPage() {
 }
 
 function Pagination({ page, pageCount, onChange }: { page: number; pageCount: number; onChange: (page: number) => void }) {
+  const { tr } = useLanguage();
   const pages = Array.from({ length: pageCount }, (_, i) => i + 1)
     .filter((p) => p === 1 || p === pageCount || Math.abs(p - page) <= 1);
 
   return (
     <nav className="mt-8 flex items-center justify-center gap-1.5">
-      <Button variant="outline" size="icon" disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label="Trang trước"><ChevronLeft /></Button>
+      <Button variant="outline" size="icon" disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label={tr('Trang trước', 'Previous page')}><ChevronLeft /></Button>
       {pages.map((p, i) => (
         <span key={p} className="flex items-center gap-1.5">
           {i > 0 && p - pages[i - 1] > 1 && <span className="px-1 text-muted-foreground">…</span>}
           <Button variant={p === page ? 'default' : 'outline'} size="icon" onClick={() => onChange(p)}>{p}</Button>
         </span>
       ))}
-      <Button variant="outline" size="icon" disabled={page >= pageCount} onClick={() => onChange(page + 1)} aria-label="Trang sau"><ChevronRight /></Button>
+      <Button variant="outline" size="icon" disabled={page >= pageCount} onClick={() => onChange(page + 1)} aria-label={tr('Trang sau', 'Next page')}><ChevronRight /></Button>
     </nav>
   );
 }

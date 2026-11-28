@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from database import get_db
 from schemas.wishlist_schema import WishlistAdd, WishlistResponse
 from schemas.base_schema import IMessageResponse
-from dependencies.auth_deps import get_current_user
+from dependencies.auth_deps import require_buyer
 from models.user_model import User
 from services import wishlist_service
 from typing import List
@@ -13,7 +13,7 @@ router = APIRouter()
 @router.post("", response_model=WishlistResponse, status_code=status.HTTP_201_CREATED)
 async def add_to_wishlist(
     wishlist_in: WishlistAdd,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_buyer),
     db: Session = Depends(get_db)
 ):
     wishlist_item = await wishlist_service.add_product_to_wishlist(
@@ -32,7 +32,7 @@ async def add_to_wishlist(
 
 @router.get("", response_model=List[WishlistResponse])
 async def get_my_wishlist(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_buyer),
     db: Session = Depends(get_db)
 ):
     wishlist_items = await wishlist_service.get_user_wishlist(
@@ -44,7 +44,7 @@ async def get_my_wishlist(
 @router.delete("/{product_id}", response_model=IMessageResponse)
 async def remove_from_wishlist(
     product_id: UUID,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_buyer),
     db: Session = Depends(get_db)
 ):
     """Xóa sản phẩm khỏi wishlist"""

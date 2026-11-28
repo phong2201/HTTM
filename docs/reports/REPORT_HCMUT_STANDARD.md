@@ -623,21 +623,21 @@ Diagnostics conducted on `error_analysis.json` identify two primary failure patt
 
 To deliver an enterprise-grade software solution, the HUB system features a rich, responsive Single-Page Application (SPA) crafted using React 18, TypeScript, Tailwind CSS v3, and Lucide icons. The interface is segregated into three dedicated workspaces tailored to the operational demands of each stakeholder persona.
 
-## 7.1 Multi-Role Authentication Interface (LoginPage)
+## 7.1 Unified Authentication Interface (LoginPage)
 
-![Figure 7.1: Multi-Role Authentication Interface](docs/report_assets/00_login_page.png)
+![Figure 7.1: Unified Authentication Interface](docs/report_assets/00_login_page.png)
 
-*Figure 7.1: Multi-Role Authentication Interface with Instant Demo Credentials*
+*Figure 7.1: Unified Authentication Interface with Red HUB Mascot Branding*
 
-- **URL:** `/auth/login`
-- **Functionality:** Provides a unified authentication portal supporting instant role demo switches (Admin, Data Scientist, Buyer) with pre-filled credentials.
+- **URL:** `/login`
+- **Functionality:** Provides a clean, single unified login form without role-selector tabs. Upon submitting `username` and `password`, the system authenticates the user and automatically routes them to their respective home workspace (`/` for Buyer, `/data-science` for Data Scientist, `/admin` for Admin) via `homeOf(user.role_id)`.
 - **Security:** Upon credential submission, the backend authenticates the client via Bcrypt hashing and issues an HMAC-SHA256 signed JWT token containing `user_id` and `role_id` claims.
 
 | UI Element | Component Specification & Implementation | Security & Operational Behavior |
 |---|---|---|
-| **Credential Fields** | Controlled React inputs with Formik/Zod validation | Requires minimum 6 characters; sanitizes input strings. |
-| **Demo Switcher** | ButtonGroup pre-populating role test accounts | Switches between `buyer_test`, `ds_expert`, `kuroisme` (Admin). |
-| **Session Vault** | `localStorage` token storage with Axios interceptor | Injects `Authorization: Bearer <token>` header on all subsequent calls. |
+| **Credential Fields** | Controlled React inputs (`#username`, `#password`) | Validates credentials against FastAPI `/auth/login`. |
+| **Auto Role Routing** | `homeOf(user.role_id)` post-login redirect | Routes Buyer (`/`), Data Scientist (`/data-science`), Admin (`/admin`). |
+| **Session Vault** | `localStorage` token storage with fetch auth headers | Injects `Authorization: Bearer <token>` header on all subsequent calls. |
 
 ---
 
@@ -695,21 +695,25 @@ To deliver an enterprise-grade software solution, the HUB system features a rich
 
 ---
 
-## 7.5 Model Metrics Validation & Benchmark Radar (ModelMetricsPage)
+## 7.5 Model Metrics Validation, Live Web Activity Track & XAI Drawer (ModelMetricsPage)
 
 ![Figure 7.5: Model Performance Validation](docs/report_assets/02_ds_model_metrics.png)
 
-*Figure 7.5: Model Performance Validation & Baseline Benchmark Radar (ModelMetricsPage)*
+*Figure 7.5: Model Performance Validation, Baseline Comparison & Version Evolution (ModelMetricsPage)*
 
-- **URL:** `/data-science/metrics`
-- **Functionality:** Top metric summary cards present official benchmark scores: MAP@12 (0.03014), Recall@12 (0.06274), and NDCG@12 (0.04430). A multi-axis radar chart visualizes the multi-metric superiority of the HUB Random Forest model against the Bestseller and Repurchase baselines.
+![Figure 7.5b: Live Web Activity Track & XAI Explanation Drawer](docs/report_assets/09_ds_live_track_xai.png)
+
+*Figure 7.5b: Live Web Activity Track (2026+) & Real-time Recommendation XAI Explanation Drawer*
+
+- **URL:** `/data-science/model`
+- **Functionality:** Presents official benchmark scores (`run_20261114_030759`: MAP@12 = `0.0311` val / `0.0319` test, Recall@12 = `0.0640` val, NDCG@12 = `0.0456` val), an interactive **MAP@12 Version History** trend chart across runs, **Online Web Evaluation Metrics** (`GET /ai/metrics/online`), and a **Live Web Activity Track** (`GET /ai/activity-track`) separating real-time web events from the 2018–2020 H&M historical baseline. Clicking any activity row opens the right-hand **XAI Explanation Drawer** (`GET /ai/explain/{user_id}/{product_id}`) detailing the exact `RF Base Score + Session Rerank Boost - Penalty` factor breakdown.
 
 | Evaluation Widget | Component Specification & Implementation | Evaluated Metric & Target |
 |---|---|---|
-| **Score Summary Cards** | `MetricCard` with improvement badge vs baseline | Validates +356% MAP gain over Bestsellers and +20.6% over Repurchase. |
-| **Multi-Axis Radar** | Chart.js / SVG Radar canvas comparing 3 models | Spans MAP@12, Recall@12, Precision@12, NDCG@12, Candidate Recall. |
-| **Temporal Split Card** | Card displaying active Train, Val, and Test dates | Confirms temporal integrity: Train (Aug 19–Sep 08), Val (Sep 09–Sep 15). |
-| **Run History Table** | Paginated table of all historic training executions | Tracks `run_id`, subset mode, tree count, depth, and status (`written`). |
+| **Score Summary Cards** | `StatCard` with improvement badge vs baseline | Validates +25.4% MAP@12 gain (Val) and +25.5% (Test) over BL2. |
+| **Version History Chart** | SVG line/area progression across `runs.json` | Visualizes MAP@12 evolution from `0.0277` (10% sample) to `0.0311`. |
+| **Live Web Activity Track** | Filterable real-time feed + daily stacked bars | Tracks live 2026 Views, Cart/Wishlist, and Orders separately from 2020 EDA. |
+| **XAI Explanation Drawer** | Slide-over portal drawer via `GET /ai/explain` | Breaks down `RF Base Score`, decayed `Session Rerank` anchors, and `Penalty`. |
 
 ---
 
@@ -800,4 +804,15 @@ HUB delivers a comprehensive, production-integrated intelligent system that brid
 4. F. Pedregosa *et al.*, "Scikit-learn: Machine Learning in Python," *Journal of Machine Learning Research*, vol. 12, pp. 2825–2830, 2011.
 5. P. Covington, J. Adams, and E. Sargin, "Deep Neural Networks for YouTube Recommendations," in *Proceedings of the 10th ACM Conference on Recommender Systems (RecSys '16)*, 2016, pp. 191–198.
 6. H. Steck, "Calibrated Recommendations," in *Proceedings of the 12th ACM Conference on Recommender Systems (RecSys '18)*, 2018, pp. 154–162.
+
+---
+
+# 10. Team Contribution Statement
+
+## 10.1 Team Contribution Statement
+
+| Member | Role | Assigned Responsibilities | Contribution |
+|---|---|---|---:|
+| **Đào Duy Đạt** | Team Lead | Four-tier architecture & SQLite/SQLAlchemy schema; Two-stage Random Forest Ranker & Session Re-ranking; FastAPI backend & React 18 UI; report generation & video demo scripts. | **50%** |
+| **Phan Tiến Huy** | Member | Kaggle H&M dataset preprocessing (31.78M transactions); temporal split & anti-leakage verification; automated `pytest` test suite (35/35 passing); EDA charts & Excalidraw architecture diagrams. | **50%** |
 

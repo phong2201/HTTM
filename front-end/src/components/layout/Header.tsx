@@ -4,18 +4,24 @@ import { Heart, LogOut, PackageCheck, Search, ShoppingCart, Sparkles, User } fro
 import { cn } from '@/app/components/ui/utils';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/app/components/ui/dropdown-menu';
 import { useAuth } from '@/context/AuthContext';
+import { LanguageToggle, useLanguage } from '@/context/LanguageContext';
 import { useShop } from '@/context/ShopContext';
-import { NAV_BY_ROLE, ROLE, roleOf } from '@/config/roles';
+import { homeOf, NAV_BY_ROLE, ROLE, roleOf } from '@/config/roles';
 
 export function Logo({ size = 26 }: { size?: number }) {
+  const { user } = useAuth();
   return (
     <Link
-      to="/"
-      className="group inline-flex items-center gap-1.5 font-black leading-none tracking-tight text-primary transition-transform duration-150 hover:scale-[1.03]"
+      to={user ? homeOf(user.role_id) : '/'}
+      className="group inline-flex items-center gap-2 font-black leading-none tracking-tight text-primary transition-transform duration-150 hover:scale-[1.03]"
       style={{ fontSize: size }}
     >
+      <img
+        src="/images/hub-icon.png"
+        alt="HUB"
+        className="size-7 shrink-0 rounded-full object-contain transition-transform duration-200 group-hover:rotate-12"
+      />
       <span>HUB</span>
-      <span className="inline-block size-2 rounded-full bg-gradient-to-tr from-[#E8112D] to-[#FF7A3D] transition-transform duration-200 group-hover:scale-125" />
     </Link>
   );
 }
@@ -23,6 +29,7 @@ export function Logo({ size = 26 }: { size?: number }) {
 export function Header() {
   const { user, logout } = useAuth();
   const { cartCount, openCart } = useShop();
+  const { tr } = useLanguage();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const role = roleOf(user?.role_id);
@@ -71,7 +78,7 @@ export function Header() {
                 )
               }
             >
-              {item.label}
+              {tr(item.label, item.labelEn)}
             </NavLink>
           ))}
         </nav>
@@ -81,12 +88,13 @@ export function Header() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm kiếm sản phẩm, danh mục, màu sắc..."
+            placeholder={tr('Tìm kiếm sản phẩm, danh mục, màu sắc...', 'Search products, categories, colours...')}
             className="h-10 w-full rounded-full border border-border-strong/80 bg-muted/60 pl-10 pr-4 text-sm outline-none transition-all duration-150 placeholder:text-faint hover:border-border-strong hover:bg-card focus-visible:border-primary focus-visible:bg-card focus-visible:ring-[3px] focus-visible:ring-primary/15"
           />
         </form>
 
         <div className="ml-auto flex items-center gap-2 md:ml-0">
+          <LanguageToggle />
           <DropdownMenu>
             <DropdownMenuTrigger className="flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-sm font-medium shadow-2xs outline-none transition-all duration-150 hover:border-primary/30 hover:bg-canvas">
               <span className="flex size-6 items-center justify-center rounded-full bg-gradient-to-br from-[#E8112D] to-[#FF7A3D] text-xs font-bold text-white">
@@ -103,18 +111,18 @@ export function Header() {
               {/* Menu chính ẩn trên màn nhỏ → lặp lại ở đây */}
               <div className="lg:hidden">
                 {nav.map((item) => (
-                  <DropdownMenuItem key={item.to} onSelect={() => navigate(item.to)}>{item.label}</DropdownMenuItem>
+                  <DropdownMenuItem key={item.to} onSelect={() => navigate(item.to)}>{tr(item.label, item.labelEn)}</DropdownMenuItem>
                 ))}
                 <DropdownMenuSeparator />
               </div>
               {canBuy && (
                 <>
                   <DropdownMenuItem onSelect={() => navigate('/wishlist')}><Heart /> Wishlist</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => navigate('/orders')}><PackageCheck /> Đơn hàng</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => navigate('/orders')}><PackageCheck /> {tr('Đơn hàng', 'Orders')}</DropdownMenuItem>
                   <DropdownMenuSeparator />
                 </>
               )}
-              <DropdownMenuItem variant="destructive" onSelect={handleLogout}><LogOut /> Đăng xuất</DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onSelect={handleLogout}><LogOut /> {tr('Đăng xuất', 'Log out')}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
 
@@ -122,7 +130,7 @@ export function Header() {
             <button
               onClick={openCart}
               className="relative flex size-10 items-center justify-center rounded-full border border-border bg-card transition-all duration-150 hover:border-primary/30 hover:bg-canvas"
-              aria-label="Mở giỏ hàng"
+              aria-label={tr('Mở giỏ hàng', 'Open cart')}
             >
               <ShoppingCart className="size-5 text-foreground" />
               {cartCount > 0 && (

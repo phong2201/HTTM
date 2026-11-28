@@ -25,6 +25,10 @@ class Order(Base):
     user = relationship("User", back_populates="orders")
     items = relationship("OrderItem", back_populates="order", cascade="all, delete-orphan")
 
+    @property
+    def username(self) -> str | None:
+        return self.user.username if self.user else None
+
 class OrderItem(Base):
     __tablename__ = "order_items"
 

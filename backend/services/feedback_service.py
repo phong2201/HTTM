@@ -7,7 +7,7 @@ from models.user_model import User
 from models.product_model import Product
 from models.feedback_model import Feedback
 
-async def submit_feedback_logic(user_id: UUID, product_id: UUID, rank: int, db: Session):
+async def submit_feedback_logic(user_id: UUID, product_id: UUID, rank: int, db: Session, comment: str | None = None):
     user_exists = db.query(User).filter(User.id == user_id).first()
     if not user_exists:
         raise HTTPException(
@@ -33,7 +33,7 @@ async def submit_feedback_logic(user_id: UUID, product_id: UUID, rank: int, db: 
             detail="Bạn đã đánh giá sản phẩm này rồi. Mỗi người dùng chỉ được đánh giá một lần."
         )
 
-    feedback = feedback_repo.create_or_update_feedback(db, user_id, product_id, rank)
+    feedback = feedback_repo.create_or_update_feedback(db, user_id, product_id, rank, comment)
     
     if not feedback:
         raise HTTPException(
@@ -41,21 +41,21 @@ async def submit_feedback_logic(user_id: UUID, product_id: UUID, rank: int, db: 
             detail="Lỗi hệ thống: Không thể lưu đánh giá."
         )
 
-    interaction = Interaction(
-        user_id=user_id,
-        product_id=product_id,
-        interaction_type=InteractionType.VIEWED
-    )
-    db.add(interaction)
-    
-    try:
-        db.commit()
-    except Exception as e:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Lỗi khi ghi nhận tương tác vào hệ thống."
+    if rank > 2:
+        interaction = Interaction(
+            user_id=user_id,
+            product_id=product_id,
+            interaction_type=InteractionType.VIEWED
         )
+        db.add(interaction)
+        try:
+            db.commit()
+        except Exception as e:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Lỗi khi ghi nhận tương tác vào hệ thống."
+            )
 
     return feedback
 
@@ -84,8 +84,8 @@ async def get_product_feedbacks_logic(product_id: UUID, db: Session):
     return feedback_repo.get_feedbacks_by_product(db, product_id)
 
 
-async def update_feedback_logic(user_id: UUID, product_id: UUID, new_rank: int, db: Session):
-    feedback = feedback_repo.update_feedback_rank(db, user_id, product_id, new_rank)
+async def update_feedback_logic(user_id: UUID, product_id: UUID, new_rank: int, db: Session, comment: str | None = None, update_comment: bool = False):
+    feedback = feedback_repo.update_feedback_rank(db, user_id, product_id, new_rank, comment, update_comment)
     if not feedback:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, 

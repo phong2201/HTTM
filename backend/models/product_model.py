@@ -37,3 +37,7 @@ class Product(Base):
     wishlisted_by = relationship("Wishlist", back_populates="product", cascade="all, delete-orphan")
     in_carts = relationship("Cart", back_populates="product", cascade="all, delete-orphan")
     user_interactions = relationship("Interaction", back_populates="product", cascade="all, delete-orphan")
+
+    # Điền qua attach_product_ratings() bằng 1 query GROUP BY để tránh N+1 subquery
+    rating_avg = None
+    review_count = 0

@@ -1,4 +1,5 @@
 import { Badge } from '@/app/components/ui/badge';
+import { useLanguage } from '@/context/LanguageContext';
 
 type Tone = 'warning' | 'info' | 'success' | 'danger' | 'neutral';
 
@@ -18,6 +19,8 @@ export function orderStatusValue(status: number | string): number {
 export const ORDER_COMPLETED = 2;
 
 export function OrderStatusBadge({ status }: { status: number | string }) {
+  const { lang } = useLanguage();
   const found = ORDER_STATUSES.find((s) => s.value === orderStatusValue(status));
-  return <Badge variant={found?.tone ?? 'neutral'}>{found?.label ?? String(status)}</Badge>;
+  const text = found ? (lang === 'en' ? found.adminLabel : found.label) : String(status);
+  return <Badge variant={found?.tone ?? 'neutral'}>{text}</Badge>;
 }

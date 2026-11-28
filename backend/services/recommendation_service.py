@@ -15,6 +15,7 @@ async def get_recommendations_for_user(user_id: UUID, k: int, db: Session):
 
     Chưa có gợi ý và chưa có hành vi nào → trả [] để front-end hiển thị bán chạy (cold start).
     """
+    from services.product_service import attach_product_ratings
     from services.session_rerank import Scored, rerank
 
     user = db.query(User).filter(User.id == user_id).first()
@@ -32,6 +33,7 @@ async def get_recommendations_for_user(user_id: UUID, k: int, db: Session):
         base = [Scored(products[r.product_id], r.score) for r in recs if r.product_id in products]
 
     ranked = rerank(db, user_id, base, k)
+    attach_product_ratings(db, [s.product for s in ranked])
     return [
         {"product_id": s.product.id, "score": round(s.score, 6), "rank": i, "product_details": s.product}
         for i, s in enumerate(ranked, 1)

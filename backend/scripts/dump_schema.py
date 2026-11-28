@@ -20,7 +20,7 @@ from sqlalchemy.schema import CreateIndex, CreateTable  # noqa: E402
 
 from database import Base  # noqa: E402
 import models  # noqa: E402,F401
-from models import feedback_model, hm_model, interaction_model, model_ai_model, recommendation_model, sales_model  # noqa: E402,F401
+from models import feedback_model, hm_model, impression_model, interaction_model, model_ai_model, recommendation_model, sales_model  # noqa: E402,F401
 
 HEADER = """-- Schema PostgreSQL sinh tự động từ backend/models — KHÔNG sửa tay.
 -- Sinh lại:  cd backend && python scripts/dump_schema.py
