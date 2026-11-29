@@ -1,5 +1,5 @@
 import uuid
-from sqlalchemy import Column, Integer, Float, TIMESTAMP, Text, ForeignKey, func, Enum
+from sqlalchemy import Column, Integer, Float, String, TIMESTAMP, Text, ForeignKey, func, Enum
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import relationship
 from database import Base
@@ -20,6 +20,7 @@ class Order(Base):
     status = Column(Enum(OrderStatus), default=OrderStatus.PENDING, nullable=False)
     total_amount = Column(Float, nullable=False)
     note = Column(Text, nullable=True)
+    idempotency_key = Column(String(128), nullable=True)
     updated_at = Column(TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now())
 
     user = relationship("User", back_populates="orders")

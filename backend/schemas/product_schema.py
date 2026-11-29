@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 from uuid import UUID
 from datetime import datetime
@@ -8,17 +8,17 @@ class ProductBase(BaseModel):
     """Cột theo articles.csv của H&M. price là VND (quy đổi ước lượng)."""
     article_id: Optional[str] = None
     product_code: Optional[str] = None
-    prod_name: str
+    prod_name: str = Field(..., min_length=1)
     product_type_name: Optional[str] = None
     product_group_name: Optional[str] = None
     colour_group_name: Optional[str] = None
     graphical_appearance_name: Optional[str] = None
     index_group_name: Optional[str] = None
     detail_desc: Optional[str] = None
-    price: float
+    price: float = Field(..., ge=0, allow_inf_nan=False)
     image_url: Optional[str] = None
-    sales_last_week: int = 0
-    quantity_in_stock: int = 0
+    sales_last_week: int = Field(0, ge=0)
+    quantity_in_stock: int = Field(0, ge=0)
     is_active: bool = True
 
 class ProductCreate(ProductBase):
@@ -28,16 +28,16 @@ class ProductUpdate(BaseModel):
     """Cập nhật sản phẩm - tất cả field optional"""
     article_id: Optional[str] = None
     product_code: Optional[str] = None
-    prod_name: Optional[str] = None
+    prod_name: Optional[str] = Field(None, min_length=1)
     product_type_name: Optional[str] = None
     product_group_name: Optional[str] = None
     colour_group_name: Optional[str] = None
     graphical_appearance_name: Optional[str] = None
     index_group_name: Optional[str] = None
     detail_desc: Optional[str] = None
-    price: Optional[float] = None
+    price: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
     image_url: Optional[str] = None
-    quantity_in_stock: Optional[int] = None
+    quantity_in_stock: Optional[int] = Field(None, ge=0)
     is_active: Optional[bool] = None
 
 class ProductQuantityUpdate(BaseModel):

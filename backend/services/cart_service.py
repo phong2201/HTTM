@@ -48,7 +48,11 @@ async def update_cart_quantity(user_id: UUID, product_id: UUID, quantity: int, d
     if quantity < 1:
         raise HTTPException(status_code=422, detail="Số lượng phải lớn hơn 0")
     product = cart_repo.check_product_exists(db, product_id)
-    if product and quantity > product.quantity_in_stock:
+    if not product:
+        raise HTTPException(status_code=404, detail="Sản phẩm không tồn tại")
+    if not product.is_active:
+        raise HTTPException(status_code=422, detail=f"Sản phẩm {product.prod_name} đã ngừng bán")
+    if quantity > product.quantity_in_stock:
         raise HTTPException(status_code=409, detail="Vượt quá số lượng còn trong kho")
 
     cart_item = cart_repo.update_cart_quantity(db, user_id, product_id, quantity)
@@ -57,9 +61,10 @@ async def update_cart_quantity(user_id: UUID, product_id: UUID, quantity: int, d
     return cart_item
 
 async def remove_cart_item(user_id: UUID, product_id: UUID, db: Session):
-    removed = cart_repo.remove_cart_item(db, user_id, product_id)
-    if not removed:
+    cart_item = cart_repo.check_product_in_cart(db, user_id, product_id)
+    if not cart_item:
         raise HTTPException(status_code=404, detail="Sản phẩm không có trong giỏ hàng")
+    db.delete(cart_item)
     db.add(Interaction(
         user_id=user_id,
         product_id=product_id,

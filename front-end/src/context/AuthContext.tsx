@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { LoginResponse, UserData, RegisterData, apiService } from '../services/api';
+import { ApiError, LoginResponse, UserData, RegisterData, apiService } from '../services/api';
 
 interface AuthContextType {
   isAuthenticated: boolean;
@@ -33,10 +33,26 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setUser(userData);
         setIsAuthenticated(true);
       })
-      .catch(() => {
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('token_type');
-        localStorage.removeItem('current_user');
+      .catch((err) => {
+        // Chỉ xóa phiên khi server xác nhận token không hợp lệ (401); giữ phiên tạm nếu backend cold-start / lỗi mạng
+        if (err instanceof ApiError && err.status === 401) {
+          localStorage.removeItem('access_token');
+          localStorage.removeItem('token_type');
+          localStorage.removeItem('current_user');
+          setIsAuthenticated(false);
+          setUser(null);
+          return;
+        }
+        try {
+          const cached = localStorage.getItem('current_user');
+          if (cached) {
+            setUser(JSON.parse(cached) as UserData);
+            setIsAuthenticated(true);
+            return;
+          }
+        } catch {
+          // ignore corrupted cache
+        }
         setIsAuthenticated(false);
         setUser(null);
       })

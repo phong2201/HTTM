@@ -88,8 +88,11 @@ def rerank(db: Session, user_id: UUID, base: list[Scored], k: int) -> list[Score
     disliked = {pid for (pid,) in db.query(Feedback.product_id).filter(Feedback.user_id == user_id, Feedback.rank <= 2)}
     blocked = purchased | disliked
 
+    if k <= 0:
+        return []
+
     if not anchors and not blocked:
-        return base[:k]
+        return [s for s in base if s.product.is_active][:k]
 
     anchor_products = {p.id: p for p in db.query(Product).filter(Product.id.in_(list(anchors)))} if anchors else {}
     disliked_products = list(db.query(Product).filter(Product.id.in_(list(disliked)))) if disliked else []

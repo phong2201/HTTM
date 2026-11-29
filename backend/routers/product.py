@@ -22,7 +22,7 @@ async def create_product(
 @router.get("/", response_model=List[ProductResponse])
 async def get_all_products(
     skip: int = Query(0, ge=0),
-    limit: int = Query(10, ge=1),
+    limit: int = Query(10, ge=1, le=20000),
     db: Session = Depends(get_db)
 ):
     return await product_service.list_products_logic(skip, limit, db)

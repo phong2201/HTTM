@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from models.feedback_model import Feedback
@@ -362,6 +363,17 @@ def explain_pair(db: Session, user_id: UUID, product_id: UUID) -> dict:
             "kind": "penalty",
         })
 
+    tie = 0.0
+    if rf_score == 0.0 and (product.sales_last_week or 0) > 0:
+        max_pop = db.query(func.max(Product.sales_last_week)).filter(Product.is_active.is_(True)).scalar() or 1
+        tie = 0.02 * (product.sales_last_week or 0) / max_pop
+        factors.append({
+            "label": "Điểm phá hòa độ bán chạy tuần",
+            "detail": f"Áp dụng khi RF base = 0 ({int(product.sales_last_week or 0)} lượt bán tuần gần nhất)",
+            "contribution": round(tie, 4),
+            "kind": "session",
+        })
+
     purchased = db.query(OrderItem.id).join(Order).filter(
         Order.user_id == user_id, OrderItem.product_id == product_id, Order.status != OrderStatus.CANCELLED
     ).first() is not None
@@ -386,7 +398,7 @@ def explain_pair(db: Session, user_id: UUID, product_id: UUID) -> dict:
         "rf_rank": rf_rank,
         "session_boost": round(session_boost, 4),
         "penalty": round(penalty, 4),
-        "final_score": round(rf_score + session_boost - penalty, 4),
+        "final_score": round(rf_score + session_boost - penalty + tie, 4),
         "purchased": purchased,
         "was_recommended": was_recommended,
         "factors": factors,

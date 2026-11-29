@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CreditCard, MapPin, Truck, Landmark } from 'lucide-react';
 import { toast } from 'sonner';
@@ -31,6 +31,15 @@ export function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [form, setForm] = useState({ name: '', phone: '', email: '', address: '', city: '', district: '', paymentMethod: 'cod', note: '' });
+  const idempotencyKeyRef = useRef<string>('');
+  const cartSignature = cartItems.map((i) => `${i.id}:${i.quantity}`).join('|');
+
+  // Tạo khóa idempotency mới khi nội dung giỏ thay đổi, giữ nguyên nếu người dùng bấm gửi lại do rớt mạng
+  useEffect(() => {
+    idempotencyKeyRef.current = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }, [cartSignature]);
 
   const paymentMethods = [
     { id: 'cod', icon: Truck, title: tr('Thanh toán khi nhận hàng (COD)', 'Cash on delivery (COD)'), description: tr('Thanh toán bằng tiền mặt khi nhận hàng', 'Pay in cash upon delivery') },
@@ -50,6 +59,7 @@ export function CheckoutPage() {
       await apiService.createOrder(
         cartItems.map((item) => ({ product_id: item.id, quantity: item.quantity })),
         [form.name, form.phone, form.email, `${form.address}, ${form.district}, ${form.city}`, form.paymentMethod, form.note].join(' | '),
+        idempotencyKeyRef.current,
       );
       clearCart();
       toast.success(tr('Đặt hàng thành công! Cảm ơn bạn đã mua hàng.', 'Order placed successfully! Thank you for shopping.'));

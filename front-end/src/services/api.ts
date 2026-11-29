@@ -1,7 +1,16 @@
 // API configuration and base setup
-/** Số sản phẩm tối đa tải về một lần (catalog H&M của web ~7.000 món). */
-export const CATALOG_LIMIT = 10000;
+/** Số sản phẩm tối đa tải về một lần (catalog H&M hiện ~12.374 món). */
+export const CATALOG_LIMIT = 15000;
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
 
 export interface LoginResponse {
   access_token: string;
@@ -315,10 +324,15 @@ class APIService {
 
   private async parseResponse<T>(response: Response, fallbackMessage: string): Promise<T> {
     const contentType = response.headers.get('content-type') || '';
-    const payload = contentType.includes('application/json') ? await response.json() : await response.text();
+    const isJson = contentType.includes('application/json');
+    const payload = isJson ? await response.json() : await response.text();
     if (!response.ok) {
-      const detail = typeof payload === 'object' ? payload.detail || payload.message : payload;
-      throw new Error(Array.isArray(detail) ? detail.map((item) => item.msg).join(', ') : detail || fallbackMessage);
+      const detail = typeof payload === 'object' && payload !== null ? payload.detail || payload.message : payload;
+      const msg = Array.isArray(detail) ? detail.map((item) => item.msg).join(', ') : detail || fallbackMessage;
+      throw new ApiError(msg, response.status);
+    }
+    if (!isJson && response.status !== 204) {
+      throw new ApiError(fallbackMessage, response.status);
     }
     return payload as T;
   }
@@ -411,10 +425,16 @@ class APIService {
     return this.parseResponse<{ message: string }>(response, 'Failed to remove wishlist item');
   }
 
-  async createOrder(items: Array<{ product_id: string; quantity: number }>, note?: string): Promise<OrderResponse> {
+  async createOrder(
+    items: Array<{ product_id: string; quantity: number }>,
+    note?: string,
+    idempotencyKey?: string,
+  ): Promise<OrderResponse> {
+    const headers: Record<string, string> = { ...(this.getHeaders() as Record<string, string>) };
+    if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
     const response = await fetch(`${API_BASE_URL}/orders`, {
       method: 'POST',
-      headers: this.getHeaders(),
+      headers,
       body: JSON.stringify({ items, note }),
     });
     return this.parseResponse<OrderResponse>(response, 'Failed to create order');

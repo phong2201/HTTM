@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from database import get_db
 from dependencies.auth_deps import ensure_self_or_admin, get_current_user
@@ -13,7 +13,7 @@ router = APIRouter(prefix="/predict", tags=["Recommendation"])
 @router.get("/{user_id}", response_model=List[UserRecommendationResponse])
 async def predict_user_recommendations(
     user_id: UUID,
-    k: int = 10,
+    k: int = Query(12, ge=1, le=50),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):

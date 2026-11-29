@@ -17,7 +17,7 @@ router = APIRouter(prefix="/ai", tags=["AI Pipeline · H&M"])
 
 class TrainingConfigIn(BaseModel):
     schedule_enabled: Optional[bool] = None
-    schedule_time: Optional[str] = Field(None, pattern=r"^\d{2}:\d{2}$")
+    schedule_time: Optional[str] = Field(None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     runner: Optional[Literal["kaggle", "local"]] = None
     subset: Optional[Literal["sample", "full"]] = None
     customer_frac: Optional[float] = Field(None, gt=0, le=1)

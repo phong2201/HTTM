@@ -438,3 +438,74 @@ def test_rerank_explain_khop_diem_va_online_eval_chinh_xac(client, tokens):
         assert track["summary"]["views"] >= 1
     finally:
         db.close()
+
+
+# ---------------------------------------------------------------- các lỗi P1-P3 sau audit Codex CLI
+
+def test_san_pham_an_mem_bi_chan_o_chi_tiet_wishlist_va_gio(client, tokens):
+    from database import SessionLocal
+    from models.product_model import Product
+    from models.user_model import User
+    from services import session_rerank as sr
+
+    pid = _new_product(5)
+    assert client.post("/cart", headers=tokens["buyer"], json={"product_id": pid, "quantity": 1}).status_code == 201
+    assert client.delete(f"/products/{pid}", headers=tokens["admin"]).status_code == 200
+
+    # Buyer không mở được chi tiết, không thêm wishlist, không sửa số lượng món đã ẩn
+    assert client.get(f"/products/{pid}", headers=tokens["buyer"]).status_code == 404
+    assert client.get(f"/products/{pid}", headers=tokens["admin"]).status_code == 200
+    assert client.post("/wishlist", headers=tokens["buyer"], json={"product_id": pid}).status_code == 422
+    assert client.patch(f"/cart/{pid}", headers=tokens["buyer"], json={"product_id": pid, "quantity": 2}).status_code == 422
+
+    # Nhánh sớm session_rerank (chưa có anchors/blocked) cũng phải lọc bỏ sản phẩm ẩn
+    client.post("/auth/register", json={"username": "t_clean_rerank", "email": "clean_rerank@test.local", "password": "123456"})
+    db = SessionLocal()
+    try:
+        u = db.query(User).filter_by(username="t_clean_rerank").first()
+        p_hidden = db.get(Product, __import__("uuid").UUID(pid))
+        assert sr.rerank(db, u.id, [sr.Scored(p_hidden, 0.9)], 5) == []
+    finally:
+        db.close()
+
+
+def test_idempotency_key_chong_tao_don_trung_va_tru_kho_hai_lan(client, tokens):
+    pid = _new_product(5)
+    hdrs = {**tokens["buyer"], "Idempotency-Key": "checkout-retry-key-001"}
+    r1 = client.post("/orders", headers=hdrs, json={"items": [{"product_id": pid, "quantity": 2}]})
+    r2 = client.post("/orders", headers=hdrs, json={"items": [{"product_id": pid, "quantity": 2}]})
+    assert r1.status_code == 201 and r2.status_code == 201
+    assert r1.json()["id"] == r2.json()["id"]
+    assert _stock(client, pid) == 3  # chỉ trừ đúng 1 lần
+
+
+def test_xoa_buyer_hoan_ton_kho_don_dang_mo(client, tokens):
+    pid = _new_product(4)
+    reg = client.post("/auth/register", json={"username": "t_del_buyer", "email": "del_buyer@test.local", "password": "123456"})
+    uid = reg.json()["id"]
+    tok = client.post("/auth/login", data={"username": "t_del_buyer", "password": "123456"}).json()["access_token"]
+    r_ord = client.post("/orders", headers={"Authorization": f"Bearer {tok}"}, json={"items": [{"product_id": pid, "quantity": 3}]})
+    assert r_ord.status_code == 201
+    assert _stock(client, pid) == 1
+
+    assert client.delete(f"/users/{uid}", headers=tokens["admin"]).status_code == 200
+    assert _stock(client, pid) == 4  # hoàn đủ 3 món về kho
+
+
+def test_chan_gia_ton_am_gio_chay_va_k_khong_hop_le(client, tokens):
+    # POST/PUT sản phẩm chặn giá âm và tồn âm
+    assert client.post("/products/", headers=tokens["admin"], json={"prod_name": "Bad", "price": -10, "quantity_in_stock": 1}).status_code == 422
+    pid = _new_product(2)
+    assert client.put(f"/products/{pid}", headers=tokens["admin"], json={"price": -1}).status_code == 422
+    assert client.put(f"/products/{pid}", headers=tokens["admin"], json={"quantity_in_stock": -5}).status_code == 422
+
+    # Lịch chạy chặn giờ không hợp lệ như 25:00
+    assert client.put("/ai/training/config", headers=tokens["ds"], json={"schedule_time": "25:00"}).status_code == 422
+
+    # /predict chặn k <= 0
+    me = client.get("/users/me", headers=tokens["buyer"]).json()["id"]
+    assert client.get(f"/predict/{me}?k=0", headers=tokens["buyer"]).status_code == 422
+
+    # report_path chặn tên không phải PNG / traversal
+    assert client.get("/ai/reports/run_1/original/summary.json").status_code == 404
+    assert client.get("/ai/reports/..%2F..%2Fetc/original/a.png").status_code == 404

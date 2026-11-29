@@ -40,6 +40,11 @@ async def get_product_by_id(current_user: User, product_id: UUID, db: Session):
             status_code=status.HTTP_404_NOT_FOUND, 
             detail=f"Sản phẩm với ID {product_id} không tồn tại"
         )
+    if not product.is_active and current_user.role_id == Role.BUYER.value:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Sản phẩm với ID {product_id} không tồn tại"
+        )
     
     # Chỉ ghi nhận lượt xem cho Buyer để Admin/Data Scientist không làm nhiễu Live Track & Session Rerank
     if current_user.role_id == Role.BUYER.value:

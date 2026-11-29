@@ -30,11 +30,18 @@ Base.metadata.create_all(bind=engine)
 
 
 def ensure_schema_columns():
-    cols = {c["name"] for c in inspect(engine).get_columns("feedbacks")}
+    fb_cols = {c["name"] for c in inspect(engine).get_columns("feedbacks")}
+    ord_cols = {c["name"] for c in inspect(engine).get_columns("orders")}
     with engine.begin() as conn:
-        if "comment" not in cols:
+        if "comment" not in fb_cols:
             conn.execute(text("ALTER TABLE feedbacks ADD COLUMN comment TEXT"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_feedbacks_product_id ON feedbacks (product_id)"))
+        if "idempotency_key" not in ord_cols:
+            conn.execute(text("ALTER TABLE orders ADD COLUMN idempotency_key VARCHAR(128)"))
+        conn.execute(text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_user_idempotency "
+            "ON orders (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL"
+        ))
 
 
 ensure_schema_columns()

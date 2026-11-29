@@ -99,6 +99,7 @@ def _write_json(path: Path, data):
 class PipelineService:
     def __init__(self):
         self._lock = threading.RLock()
+        self._publish_lock = threading.Lock()
         self._worker: threading.Thread | None = None
         self._scheduler_started = False
         RUNS_DIR.mkdir(parents=True, exist_ok=True)
@@ -302,7 +303,11 @@ class PipelineService:
         import hashlib
         with open(path, encoding="utf-8") as f:
             rows = [r for r in csv.DictReader(f)]
-        payload = "\n".join(f"{r['customer_id']},{r['article_id']},{r['event']},{r['ts']},{r['quantity']}" for r in rows)
+        # Giữ cả age_days trong chữ ký để dataset Kaggle luôn phản ánh đúng độ mới của đơn mua
+        payload = "\n".join(
+            f"{r['customer_id']},{r['article_id']},{r['event']},{r['ts']},{r['age_days']},{r['quantity']},{r['price']}"
+            for r in rows
+        )
         return hashlib.sha256(payload.encode()).hexdigest()
 
     def _run_local(self, run_dir: Path, cfg: dict):
@@ -436,31 +441,35 @@ class PipelineService:
 
     def import_run(self, run_id: str, force: bool = False) -> dict:
         """Nạp thư mục runs/<run_id> (từ Kaggle, local, hoặc tải tay từ Kaggle rồi giải nén vào đây)."""
-        run_dir = RUNS_DIR / run_id
-        summary = self._summary(run_id)
-        missing = [f for f in ("summary.json", "recommendations.csv", "catalog.csv") if not (run_dir / f).exists()]
-        if missing or not summary:
-            raise RuntimeError(f"Lỗi dữ liệu: run {run_id} thiếu {', '.join(missing) or 'summary.json'}")
+        self._validate_run_id(run_id)
+        with self._publish_lock:
+            run_dir = (RUNS_DIR / run_id).resolve()
+            if not run_dir.is_relative_to(RUNS_DIR.resolve()):
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mã run_id không hợp lệ")
+            summary = self._summary(run_id)
+            missing = [f for f in ("summary.json", "recommendations.csv", "catalog.csv") if not (run_dir / f).exists()]
+            if missing or not summary:
+                raise RuntimeError(f"Lỗi dữ liệu: run {run_id} thiếu {', '.join(missing) or 'summary.json'}")
 
-        self._record_history(summary)
-        if summary.get("status") == "worse_than_baseline" and not force:
+            self._record_history(summary)
+            if summary.get("status") == "worse_than_baseline" and not force:
+                with self._lock:
+                    self.state["pending_run_id"] = run_id
+                    self._save()
+                self._update_current(state="done", completed_steps=5, current_step="Chờ quyết định ghi đè",
+                                     finished_at=datetime.now().isoformat())
+                return {"message": f"{run_id} kém hơn baseline — chưa ghi Recommendations", "written": False}
+
+            self._update_current(completed_steps=5, current_step="Ghi bảng Recommendations")
+            counts = self._write_to_db(run_id, run_dir)
             with self._lock:
-                self.state["pending_run_id"] = run_id
+                self.state["active_run_id"] = run_id
+                self.state["pending_run_id"] = None
                 self._save()
-            self._update_current(state="done", completed_steps=5, current_step="Chờ quyết định ghi đè",
+            self._set_history_status(run_id, "written")
+            self._update_current(state="done", completed_steps=TOTAL_STEPS, current_step=None,
                                  finished_at=datetime.now().isoformat())
-            return {"message": f"{run_id} kém hơn baseline — chưa ghi Recommendations", "written": False}
-
-        self._update_current(completed_steps=5, current_step="Ghi bảng Recommendations")
-        counts = self._write_to_db(run_id, run_dir)
-        with self._lock:
-            self.state["active_run_id"] = run_id
-            self.state["pending_run_id"] = None
-            self._save()
-        self._set_history_status(run_id, "written")
-        self._update_current(state="done", completed_steps=TOTAL_STEPS, current_step=None,
-                             finished_at=datetime.now().isoformat())
-        return {"message": f"Đã ghi {counts['recommendations']} gợi ý cho {counts['users']} tài khoản", "written": True, **counts}
+            return {"message": f"Đã ghi {counts['recommendations']} gợi ý cho {counts['users']} tài khoản", "written": True, **counts}
 
     def _write_to_db(self, run_id: str, run_dir: Path) -> dict:
         db = SessionLocal()
@@ -586,22 +595,26 @@ class PipelineService:
 
     def recompute(self, top_n: int) -> dict:
         """Khối "Adjust n": ghi lại Recommendations của run đang dùng với Top n mới (≤ export_top_k)."""
-        run_id = self.state["active_run_id"]
-        if not run_id:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Chưa có run nào được ghi vào Recommendations")
-        self.save_config({"top_n": top_n})
-        db = SessionLocal()
-        try:
-            version = db.query(ModelVersion).filter(ModelVersion.version_tag == run_id).first()
-            if not version:
-                raise HTTPException(status.HTTP_404_NOT_FOUND, f"Không tìm thấy ModelVersion cho {run_id}")
-            recs = self._read_recommendations(RUNS_DIR / run_id)
-            links = {l.user_id: l.customer_id for l in db.query(UserCustomerLink) if l.customer_id in recs}
-            n = self._write_recommendations(db, version.id, recs, links, top_n)
-            db.commit()
-        finally:
-            db.close()
-        return {"message": f"Đã tính lại Top {top_n}: {n} gợi ý cho {len(links)} tài khoản"}
+        with self._publish_lock:
+            run_id = self.state["active_run_id"]
+            if not run_id:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "Chưa có run nào được ghi vào Recommendations")
+            run_dir = RUNS_DIR / run_id
+            if not (run_dir / "recommendations.csv").exists():
+                raise HTTPException(status.HTTP_404_NOT_FOUND, f"Không tìm thấy recommendations.csv của {run_id}")
+            recs = self._read_recommendations(run_dir)
+            db = SessionLocal()
+            try:
+                version = db.query(ModelVersion).filter(ModelVersion.version_tag == run_id).first()
+                if not version:
+                    raise HTTPException(status.HTTP_404_NOT_FOUND, f"Không tìm thấy ModelVersion cho {run_id}")
+                links = {l.user_id: l.customer_id for l in db.query(UserCustomerLink) if l.customer_id in recs}
+                n = self._write_recommendations(db, version.id, recs, links, top_n)
+                db.commit()
+            finally:
+                db.close()
+            self.save_config({"top_n": top_n})
+            return {"message": f"Đã tính lại Top {top_n}: {n} gợi ý cho {len(links)} tài khoản"}
 
     def resolve(self, action: str) -> dict:
         pending = self.state["pending_run_id"]
@@ -767,15 +780,40 @@ class PipelineService:
         return result
 
     @staticmethod
+    def _validate_run_id(run_id: str) -> str:
+        if not run_id or not re.fullmatch(r"[A-Za-z0-9_.-]+", run_id) or ".." in run_id:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mã run_id không hợp lệ")
+        return run_id
+
+    @staticmethod
     def report_path(run_id: str, group: str, name: str) -> Path:
-        path = (RUNS_DIR / run_id / "reports" / group / name).resolve()
-        if group not in ("original", "normalized") or not path.is_relative_to(RUNS_DIR.resolve()) or not path.exists():
+        if not run_id or not re.fullmatch(r"[A-Za-z0-9_.-]+", run_id) or ".." in run_id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Không có báo cáo")
+        if group not in ("original", "normalized") or not name or "/" in name or "\\" in name or ".." in name:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Không có báo cáo")
+        base_dir = (RUNS_DIR / run_id / "reports" / group).resolve()
+        path = (base_dir / name).resolve()
+        if not path.is_relative_to(base_dir) or path.suffix.lower() != ".png" or not path.is_file():
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Không có báo cáo")
         return path
 
     def bestseller_ids(self, limit: int) -> list[uuid.UUID]:
         ids = _read_json(RUNS_DIR / (self.state["active_run_id"] or "_none") / "bestsellers.json", [])
-        return [product_id_for(a) for a in ids[:limit]]
+        if ids:
+            return [product_id_for(a) for a in ids[:limit]]
+        # Fallback về bảng products (sales_last_week DESC) khi bản deploy sạch chưa có bestsellers.json trên đĩa
+        db = SessionLocal()
+        try:
+            rows = (
+                db.query(Product.id)
+                .filter(Product.is_active.is_(True))
+                .order_by(Product.sales_last_week.desc())
+                .limit(limit)
+                .all()
+            )
+            return [r[0] for r in rows]
+        finally:
+            db.close()
 
     # ------------------------------------------------------------ hẹn giờ
 

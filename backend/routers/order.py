@@ -1,5 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session, joinedload
+from typing import Optional
 from uuid import UUID
 
 from database import get_db
@@ -19,7 +20,19 @@ async def create_order(
     order_in: OrderCreate,
     current_user: User = Depends(require_buyer),
     db: Session = Depends(get_db),
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key", max_length=128),
 ):
+    clean_key = (idempotency_key or "").strip() or None
+    if clean_key:
+        existing = (
+            db.query(Order)
+            .options(joinedload(Order.user), joinedload(Order.items).joinedload(OrderItem.product))
+            .filter(Order.user_id == current_user.id, Order.idempotency_key == clean_key)
+            .first()
+        )
+        if existing:
+            return existing
+
     if not order_in.items:
         raise HTTPException(status_code=422, detail="Đơn hàng cần ít nhất một sản phẩm")
 
@@ -59,6 +72,7 @@ async def create_order(
         user_id=current_user.id,
         total_amount=total_amount,
         note=order_in.note,
+        idempotency_key=clean_key,
         status=OrderStatus.PENDING,
         items=order_items,
     )

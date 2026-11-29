@@ -123,13 +123,15 @@ function FigurePanel({ icon, title, figures }: { icon: typeof Brain; title: stri
               {failed[figure.src] ? (
                 <div className="flex min-h-40 items-center justify-center bg-img-ph p-4 text-sm text-muted-foreground">{tr('Không tải được ảnh', 'Failed to load image')}</div>
               ) : (
-                <img
-                  src={figure.src}
-                  alt={figure.title}
-                  loading="lazy"
-                  className="block h-auto w-full transition-transform duration-300 group-hover:scale-[1.01]"
-                  onError={() => setFailed((prev) => ({ ...prev, [figure.src]: true }))}
-                />
+                <div className="aspect-[16/9] w-full bg-muted/20">
+                  <img
+                    src={figure.src}
+                    alt={figure.title}
+                    loading="lazy"
+                    className="block h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.01]"
+                    onError={() => setFailed((prev) => ({ ...prev, [figure.src]: true }))}
+                  />
+                </div>
               )}
             </figure>
           ))}
