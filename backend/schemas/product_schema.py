@@ -50,3 +50,18 @@ class ProductResponse(ICTBaseModel, ProductBase):
     review_count: int = 0
     created_at: datetime
     updated_at: datetime
+
+
+class ProductCatalogResponse(BaseModel):
+    items: list[ProductResponse]
+    total: int
+    page: int
+    page_size: int
+
+
+class ProductFacetsResponse(BaseModel):
+    index_groups: list[str]
+    product_groups: list[str]
+    colours: list[str]
+    category_covers: dict[str, str]
+    total: int

@@ -12,7 +12,7 @@ import { ProductGrid } from '@/components/product/ProductGrid';
 import { useLanguage } from '@/context/LanguageContext';
 import { useShop } from '@/context/ShopContext';
 import { apiService } from '@/services/api';
-import { INDEX_GROUPS, toProduct, uniqueValues, type Product } from '@/lib/product';
+import { INDEX_GROUPS, toProduct, type Product } from '@/lib/product';
 import { errorMessage } from '@/lib/format';
 
 const PAGE_SIZE = 20;
@@ -32,21 +32,13 @@ const FILTERS = [
 ] as const;
 type FilterKey = 'q' | (typeof FILTERS)[number]['key'];
 
-function sortProducts(items: Product[], sort: SortKey): Product[] {
-  const sorted = [...items];
-  if (sort === 'price_asc') sorted.sort((a, b) => a.price - b.price);
-  if (sort === 'price_desc') sorted.sort((a, b) => b.price - a.price);
-  if (sort === 'newest') sorted.sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
-  if (sort === 'bestseller') sorted.sort((a, b) => (b.salesLastWeek ?? 0) - (a.salesLastWeek ?? 0));
-  return sorted;
-}
-
-/** Màn 04 · Sản phẩm (tìm kiếm & lọc). */
+/** Màn 04 · Sản phẩm (tìm kiếm, lọc & phân trang trực tiếp từ SQL). */
 export function ProductsPage() {
   const [params, setParams] = useSearchParams();
-  const { products: catalog } = useShop();
+  const { facets } = useShop();
   const { lang, tr } = useLanguage();
-  const [results, setResults] = useState<Product[] | null>(null);
+  const [visible, setVisible] = useState<Product[] | null>(null);
+  const [total, setTotal] = useState<number | null>(null);
   const [error, setError] = useState('');
 
   const applied = {
@@ -58,26 +50,44 @@ export function ProductsPage() {
   const sort = (params.get('sort') as SortKey) in SORTS ? (params.get('sort') as SortKey) : 'bestseller';
   const page = Math.max(1, Number(params.get('page')) || 1);
   const [draft, setDraft] = useState(applied);
-  const filterKey = [applied.q, applied.index_group, applied.product_group, applied.colour].join('|');
+  const queryKey = [applied.q, applied.index_group, applied.product_group, applied.colour, sort, page].join('|');
 
   useEffect(() => {
+    let active = true;
     setDraft(applied);
-    setResults(null);
-    apiService.searchProducts({ q: applied.q, index_group: applied.index_group, product_group: applied.product_group, colour: applied.colour })
-      .then((items) => { setResults(items.map(toProduct)); setError(''); })
-      .catch((err) => { setResults([]); setError(errorMessage(err, tr('Không tải được sản phẩm', 'Failed to load products'))); });
+    setVisible(null);
+    apiService.getCatalogPage({
+      q: applied.q,
+      index_group: applied.index_group,
+      product_group: applied.product_group,
+      colour: applied.colour,
+      sort,
+      page,
+      page_size: PAGE_SIZE,
+    })
+      .then((res) => {
+        if (!active) return;
+        setVisible(res.items.map(toProduct));
+        setTotal(res.total);
+        setError('');
+      })
+      .catch((err) => {
+        if (!active) return;
+        setVisible([]);
+        setTotal(0);
+        setError(errorMessage(err, tr('Không tải được sản phẩm', 'Failed to load products')));
+      });
+    return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterKey]);
+  }, [queryKey]);
 
   const options = useMemo(() => ({
-    index_group: uniqueValues(catalog, (p) => p.indexGroup).concat(INDEX_GROUPS).filter((v, i, all) => all.indexOf(v) === i),
-    product_group: uniqueValues(catalog, (p) => p.productGroup),
-    colour: uniqueValues(catalog, (p) => p.colour),
-  }), [catalog]);
+    index_group: (facets?.index_groups ?? []).concat(INDEX_GROUPS).filter((v, i, all) => all.indexOf(v) === i),
+    product_group: facets?.product_groups ?? [],
+    colour: facets?.colours ?? [],
+  }), [facets]);
 
-  const sorted = useMemo(() => sortProducts(results ?? [], sort), [results, sort]);
-  const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
-  const visible = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pageCount = Math.max(1, Math.ceil((total ?? 0) / PAGE_SIZE));
 
   const update = (changes: Record<string, string>) => {
     const next = new URLSearchParams(params);
@@ -99,7 +109,7 @@ export function ProductsPage() {
     <Container className="py-8">
       <PageHeader
         title={tr('Tất cả sản phẩm', 'All Products')}
-        description={`${results ? sorted.length : '—'} ${tr('sản phẩm thời trang', 'fashion articles')}`}
+        description={`${total !== null ? total : '—'} ${tr('sản phẩm thời trang', 'fashion articles')}`}
       />
 
       <form onSubmit={applyFilters} className="mb-3 grid gap-3 rounded-[10px] bg-card p-4 shadow-card md:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr_1fr_auto]">
@@ -135,7 +145,7 @@ export function ProductsPage() {
       {error && <Notice tone="destructive" className="mb-4">{tr('Không kết nối được API sản phẩm', 'Cannot connect to products API')}: {error}</Notice>}
 
       <div className="mt-5">
-        {results === null ? (
+        {visible === null ? (
           <p className="text-sm text-muted-foreground">{tr('Đang tải sản phẩm...', 'Loading products...')}</p>
         ) : visible.length === 0 ? (
           <EmptyState {...EMPTY.products} />

@@ -509,3 +509,23 @@ def test_chan_gia_ton_am_gio_chay_va_k_khong_hop_le(client, tokens):
     # report_path chặn tên không phải PNG / traversal
     assert client.get("/ai/reports/run_1/original/summary.json").status_code == 404
     assert client.get("/ai/reports/..%2F..%2Fetc/original/a.png").status_code == 404
+
+
+def test_catalog_phan_trang_va_facets_sql(client, products):
+    r_cat = client.get("/products/catalog?q=Strap&sort=price_asc&page=1&page_size=1")
+    assert r_cat.status_code == 200
+    body = r_cat.json()
+    assert body["total"] >= 2
+    assert len(body["items"]) == 1
+    assert "strap" in body["items"][0]["prod_name"].lower()
+
+    # Sản phẩm ẩn (0111565001) không xuất hiện trong /products/catalog
+    r_hid = client.get("/products/catalog?q=Stockings")
+    assert r_hid.status_code == 200
+    assert all(p["article_id"] != "0111565001" for p in r_hid.json()["items"])
+
+    r_fac = client.get("/products/facets")
+    assert r_fac.status_code == 200
+    fac = r_fac.json()
+    assert "Ladieswear" in fac["index_groups"]
+    assert fac["total"] >= 3

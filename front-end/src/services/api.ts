@@ -66,6 +66,21 @@ export interface ProductSearchParams {
   colour?: string;
 }
 
+export interface ProductCatalogPage {
+  items: BackendProduct[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface ProductFacets {
+  index_groups: string[];
+  product_groups: string[];
+  colours: string[];
+  category_covers: Record<string, string>;
+  total: number;
+}
+
 export interface CartItemResponse {
   id: number;
   user_id: string;
@@ -540,21 +555,41 @@ class APIService {
     return this.parseResponse<DashboardMetrics>(response, 'Failed to fetch dashboard metrics');
   }
 
-  /**
-   * Spec: GET /product/search?name=…&attr=… — backend chưa có.
-   * TODO(backend): thay bằng endpoint search thật; hiện lọc phía client từ getProducts.
-   */
+  private facetsPromise: Promise<ProductFacets> | null = null;
+
+  /** Tìm kiếm, lọc, sắp xếp và phân trang trực tiếp trên SQL — chỉ tải đúng số món của trang hiện tại. */
+  async getCatalogPage(
+    params: ProductSearchParams & { sort?: string; page?: number; page_size?: number } = {},
+  ): Promise<ProductCatalogPage> {
+    const sp = new URLSearchParams();
+    if (params.q?.trim()) sp.set('q', params.q.trim());
+    if (params.index_group?.trim()) sp.set('index_group', params.index_group.trim());
+    if (params.product_group?.trim()) sp.set('product_group', params.product_group.trim());
+    if (params.colour?.trim()) sp.set('colour', params.colour.trim());
+    if (params.sort) sp.set('sort', params.sort);
+    if (params.page) sp.set('page', String(params.page));
+    if (params.page_size) sp.set('page_size', String(params.page_size));
+    const qs = sp.toString();
+    const response = await fetch(`${API_BASE_URL}/products/catalog${qs ? `?${qs}` : ''}`, { headers: this.getHeaders() });
+    return this.parseResponse<ProductCatalogPage>(response, 'Failed to load catalog');
+  }
+
+  /** Bộ lọc + ảnh bìa danh mục (~2 KB), cache trong phiên để không gọi lặp lại. */
+  async getProductFacets(force = false): Promise<ProductFacets> {
+    if (!force && this.facetsPromise) return this.facetsPromise;
+    const req = fetch(`${API_BASE_URL}/products/facets`, { headers: this.getHeaders() })
+      .then((response) => this.parseResponse<ProductFacets>(response, 'Failed to load product facets'))
+      .catch((err) => {
+        this.facetsPromise = null;
+        throw err;
+      });
+    this.facetsPromise = req;
+    return req;
+  }
+
   async searchProducts(params: ProductSearchParams): Promise<BackendProduct[]> {
-    const products = await this.getProducts(0, CATALOG_LIMIT);
-    const q = params.q?.trim().toLowerCase();
-    const matches = (value: string | null | undefined, expected?: string) =>
-      !expected || (value ?? '').toLowerCase() === expected.toLowerCase();
-    return products.filter((p) =>
-      (!q || p.prod_name.toLowerCase().includes(q)) &&
-      matches(p.index_group_name, params.index_group) &&
-      matches(p.product_group_name, params.product_group) &&
-      matches(p.colour_group_name, params.colour)
-    );
+    const res = await this.getCatalogPage({ ...params, page: 1, page_size: 200 });
+    return res.items;
   }
 
   /** Bán chạy tuần theo run pipeline H&M đang dùng; 404 khi chưa chạy pipeline. */

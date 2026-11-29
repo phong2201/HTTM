@@ -13,15 +13,13 @@ def attach_product_ratings(db: Session, products: list) -> list:
     """Nạp rating_avg & review_count cho danh sách Product chỉ bằng 1 câu GROUP BY."""
     if not products:
         return products
-    ids = [p.id for p in products]
+    q = db.query(Feedback.product_id, func.avg(Feedback.rank), func.count(Feedback.id))
+    # Tránh mệnh đề IN hàng chục nghìn tham số trên SQLite khi truy vấn danh mục lớn
+    if len(products) <= 500:
+        q = q.filter(Feedback.product_id.in_([p.id for p in products]))
     stats = {
         pid: (round(float(avg), 2) if avg is not None else None, int(cnt or 0))
-        for pid, avg, cnt in (
-            db.query(Feedback.product_id, func.avg(Feedback.rank), func.count(Feedback.id))
-            .filter(Feedback.product_id.in_(ids))
-            .group_by(Feedback.product_id)
-            .all()
-        )
+        for pid, avg, cnt in q.group_by(Feedback.product_id).all()
     }
     for p in products:
         p.rating_avg, p.review_count = stats.get(p.id, (None, 0))

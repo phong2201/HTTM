@@ -9,6 +9,7 @@ for _stream in (sys.stdout, sys.stderr):
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from sqlalchemy import inspect, text
@@ -42,6 +43,10 @@ def ensure_schema_columns():
             "CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_user_idempotency "
             "ON orders (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL"
         ))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_products_active_sales ON products (is_active, sales_last_week DESC)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_products_active_price ON products (is_active, price)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_products_active_created ON products (is_active, created_at DESC)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_products_active_index_group ON products (is_active, index_group_name)"))
 
 
 ensure_schema_columns()
@@ -113,6 +118,8 @@ _allowed_origins = list(dict.fromkeys([
     "http://127.0.0.1:5173",
     *_extra_origins,
 ]))
+
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 app.add_middleware(
     CORSMiddleware,

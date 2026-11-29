@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { apiService, CATALOG_LIMIT } from '@/services/api';
+import { apiService, type ProductFacets } from '@/services/api';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { ROLE, roleOf } from '@/config/roles';
@@ -9,6 +9,7 @@ import { errorMessage } from '@/lib/format';
 
 interface ShopContextType {
   products: Product[];
+  facets: ProductFacets | null;
   productsLoading: boolean;
   productsError: string | null;
   cartItems: CartItem[];
@@ -33,6 +34,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const { tr } = useLanguage();
   const canBuy = isAuthenticated && roleOf(user?.role_id) !== ROLE.DATA_SCIENTIST;
   const [products, setProducts] = useState<Product[]>([]);
+  const [facets, setFacets] = useState<ProductFacets | null>(null);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState<string | null>(null);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
@@ -42,24 +44,30 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isAuthenticated) {
       setProducts([]);
+      setFacets(null);
       setProductsError(null);
       setProductsLoading(false);
       return;
     }
     let active = true;
     setProductsLoading(true);
-    apiService.getProducts(0, CATALOG_LIMIT)
-      .then((items) => {
+    // Chỉ tải 4 sản phẩm mới nhất (~3 KB) + bộ lọc/ảnh bìa danh mục (~2 KB) thay vì tải 12k sản phẩm (~8.5 MB)
+    Promise.all([
+      apiService.getCatalogPage({ sort: 'newest', page: 1, page_size: 4 }),
+      apiService.getProductFacets(),
+    ])
+      .then(([newestPage, facetData]) => {
         if (!active) return;
-        setProducts(items.map(toProduct));
+        setProducts(newestPage.items.map(toProduct));
+        setFacets(facetData);
         setProductsError(null);
       })
-      .catch((error) => active && setProductsError(errorMessage(error, tr('Không tải được sản phẩm', 'Failed to load products'))))
+      .catch((error) => active && setProductsError(errorMessage(error, 'Failed to load products')))
       .finally(() => active && setProductsLoading(false));
     return () => {
       active = false;
     };
-  }, [isAuthenticated, tr]);
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (!canBuy) {
@@ -135,6 +143,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<ShopContextType>(() => ({
     products,
+    facets,
     productsLoading,
     productsError,
     cartItems,
@@ -150,7 +159,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     wishlistIds,
     isWishlisted: (id) => wishlistIds.has(id),
     toggleWishlist,
-  }), [products, productsLoading, productsError, cartItems, isCartOpen, addToCart, updateQuantity, removeFromCart, wishlistIds, toggleWishlist]);
+  }), [products, facets, productsLoading, productsError, cartItems, isCartOpen, addToCart, updateQuantity, removeFromCart, wishlistIds, toggleWishlist]);
 
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;
 }

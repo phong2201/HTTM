@@ -19,7 +19,7 @@ const RECOMMENDATION_COUNT = 12;
 /** Màn 03 · Trang chủ. */
 export function HomePage() {
   const { user } = useAuth();
-  const { products, productsLoading } = useShop();
+  const { products, facets, productsLoading } = useShop();
   const { tr } = useLanguage();
   const [bestSellers, setBestSellers] = useState<Product[] | null>(null);
   const [recommended, setRecommended] = useState<RankedProduct[] | null>(null);
@@ -54,7 +54,16 @@ export function HomePage() {
   const bestSellerList = hasBestSellerApi ? bestSellers! : newest.slice(0, 5);
   const coldStart = recommended !== null && recommended.length === 0;
 
-  const categoryCover = (group: string) => products.find((p) => p.indexGroup?.toLowerCase() === group.toLowerCase())?.image;
+  const categoryCover = (group: string) => {
+    const covers = facets?.category_covers;
+    if (covers) {
+      const exact = covers[group];
+      if (exact) return exact;
+      const key = Object.keys(covers).find((k) => k.toLowerCase() === group.toLowerCase());
+      if (key) return covers[key];
+    }
+    return products.find((p) => p.indexGroup?.toLowerCase() === group.toLowerCase())?.image;
+  };
 
   return (
     <div className="space-y-12 pb-8">

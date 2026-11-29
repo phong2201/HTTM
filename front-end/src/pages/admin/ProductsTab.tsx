@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Search } from 'lucide-react';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
@@ -7,11 +7,11 @@ import { Panel, PanelTitle } from '@/components/common/Page';
 import { Field } from '@/components/common/Field';
 import { ProductImage } from '@/components/common/ProductImage';
 import { useLanguage } from '@/context/LanguageContext';
-import { apiService, CATALOG_LIMIT, type BackendProduct } from '@/services/api';
+import { apiService, type BackendProduct } from '@/services/api';
 import { errorMessage, formatNumber, formatPrice, MISSING } from '@/lib/format';
 import { TabToolbar, tableBody, tableHead, type AdminTabProps } from './shared';
 
-const MAX_VISIBLE_ROWS = 200;
+const PAGE_SIZE = 50;
 
 /** Các ô của form — đúng tên cột articles.csv của H&M. */
 const FORM_FIELDS = [
@@ -37,35 +37,37 @@ const EMPTY_FORM: FormState = {
 export function ProductsTab({ reloadKey, tabBar, onSuccess, onError }: AdminTabProps) {
   const { tr } = useLanguage();
   const [products, setProducts] = useState<BackendProduct[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [page, setPage] = useState(1);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    const id = window.setTimeout(() => setDebouncedQuery(query.trim()), 250);
+    return () => window.clearTimeout(id);
+  }, [query]);
+
+  useEffect(() => {
+    let active = true;
     setLoading(true);
-    apiService.getProducts(0, CATALOG_LIMIT)
-      .then(setProducts)
-      .catch((err) => onError(errorMessage(err, tr('Không tải được sản phẩm', 'Failed to load products'))))
-      .finally(() => setLoading(false));
+    apiService.getCatalogPage({ q: debouncedQuery, sort: 'bestseller', page, page_size: PAGE_SIZE })
+      .then((res) => {
+        if (!active) return;
+        setProducts(res.items);
+        setTotal(res.total);
+      })
+      .catch((err) => active && onError(errorMessage(err, tr('Không tải được sản phẩm', 'Failed to load products'))))
+      .finally(() => active && setLoading(false));
+    return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reloadKey]);
+  }, [reloadKey, debouncedQuery, page]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter((p) =>
-      p.prod_name.toLowerCase().includes(q)
-      || (p.article_id ?? '').toLowerCase().includes(q)
-      || (p.product_type_name ?? '').toLowerCase().includes(q)
-      || (p.index_group_name ?? '').toLowerCase().includes(q),
-    );
-  }, [products, query]);
-
-  const pageCount = Math.max(1, Math.ceil(filtered.length / MAX_VISIBLE_ROWS));
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const safePage = Math.min(page, pageCount);
-  const visible = filtered.slice((safePage - 1) * MAX_VISIBLE_ROWS, safePage * MAX_VISIBLE_ROWS);
+  const visible = products;
 
   const edit = (p: BackendProduct) => setForm({
     id: p.id,
@@ -103,7 +105,8 @@ export function ProductsTab({ reloadKey, tabBar, onSuccess, onError }: AdminTabP
     };
     try {
       const saved = form.id ? await apiService.updateProduct(form.id, payload) : await apiService.createProduct(payload);
-      setProducts((prev) => (form.id ? prev.map((p) => (p.id === saved.id ? saved : p)) : [saved, ...prev]));
+      setProducts((prev) => (form.id ? prev.map((p) => (p.id === saved.id ? saved : p)) : [saved, ...prev.slice(0, PAGE_SIZE - 1)]));
+      if (!form.id) setTotal((t) => t + 1);
       onSuccess(form.id ? tr('Đã cập nhật sản phẩm', 'Product updated') : tr('Đã tạo sản phẩm', 'Product created'));
       setForm(EMPTY_FORM);
     } catch (err) {
@@ -118,6 +121,7 @@ export function ProductsTab({ reloadKey, tabBar, onSuccess, onError }: AdminTabP
     try {
       await apiService.deleteProduct(p.id);
       setProducts((prev) => prev.filter((item) => item.id !== p.id));
+      setTotal((t) => Math.max(0, t - 1));
       onSuccess(tr('Đã xóa sản phẩm', 'Product hidden'));
     } catch (err) {
       onError(errorMessage(err, tr('Không xóa được sản phẩm', 'Failed to hide product')));
@@ -141,8 +145,8 @@ export function ProductsTab({ reloadKey, tabBar, onSuccess, onError }: AdminTabP
             {loading
               ? tr('Đang tải...', 'Loading...')
               : tr(
-                  `Hiển thị ${formatNumber(visible.length)} / ${formatNumber(filtered.length)} sản phẩm`,
-                  `Showing ${formatNumber(visible.length)} / ${formatNumber(filtered.length)} products`,
+                  `Hiển thị ${formatNumber(visible.length)} / ${formatNumber(total)} sản phẩm`,
+                  `Showing ${formatNumber(visible.length)} / ${formatNumber(total)} products`,
                 )}
           </span>
           {pageCount > 1 && (
