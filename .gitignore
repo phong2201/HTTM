@@ -223,10 +223,13 @@ app/__pycache__
 
 test.json
 /backend/seed.py
-# Node
+# Node & Cloudflare Wrangler
 node_modules/
 front-end/.vite/
 front-end/dist/
+.wrangler/
+front-end/.wrangler/
+.dev.vars*
 # "lib/" của Python ở trên chặn nhầm thư mục mã nguồn frontend
 !front-end/src/lib/
 
@@ -241,6 +244,8 @@ data_scientist/runs/run_*/*
 !data_scientist/runs/run_*/summary.json
 !data_scientist/runs/run_*/error_analysis.json
 !data_scientist/runs/run_*/insights.json
+!data_scientist/runs/run_20261117_040154/reports/
+!data_scientist/runs/run_20261117_040154/reports/**
 
 # Danh sách dòng do scripts/seed_demo_activity.py tạo (theo từng DB)
 backend/scripts/.demo_seed.json

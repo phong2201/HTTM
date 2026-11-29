@@ -59,8 +59,26 @@ def ensure_default_admin():
 
 ensure_default_admin()
 
+def ensure_image_urls():
+    """Đồng bộ prefix URL ảnh sản phẩm khi chạy production (IMAGES_BASE_URL / PUBLIC_BASE_URL)."""
+    images_cdn = settings.IMAGES_BASE_URL.rstrip("/")
+    target_prefix = images_cdn if images_cdn else f"{settings.PUBLIC_BASE_URL.rstrip('/')}/images"
+    if not target_prefix or target_prefix in ("http://127.0.0.1:8000/images", "http://localhost:8000/images"):
+        return
+    with engine.begin() as conn:
+        for old_prefix in ("http://127.0.0.1:8000/images", "http://localhost:8000/images"):
+            conn.execute(
+                text(
+                    "UPDATE products SET image_url = REPLACE(image_url, :old, :new) "
+                    "WHERE image_url LIKE :pattern"
+                ),
+                {"old": old_prefix, "new": target_prefix, "pattern": f"{old_prefix}/%"},
+            )
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    ensure_image_urls()
     pipeline.start_scheduler()  # lịch chạy pipeline H&M (mặc định 02:00)
     sales_service.start_scheduler()  # tổng hợp doanh số theo ngày + chốt sổ tháng/năm
     yield
@@ -81,10 +99,12 @@ if IMAGES_DIR.exists():
 
 from core.config import settings
 
+_extra_origins = [o.strip().rstrip("/") for o in settings.CORS_ORIGINS.split(",") if o.strip()]
 _allowed_origins = list(dict.fromkeys([
     settings.PUBLIC_BASE_URL.rstrip("/"),
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+    *_extra_origins,
 ]))
 
 app.add_middleware(

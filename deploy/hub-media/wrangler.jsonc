@@ -1,0 +1,7 @@
+{
+  "name": "hub-media",
+  "compatibility_date": "2026-11-29",
+  "assets": {
+    "directory": "../../data_scientist/images"
+  }
+}

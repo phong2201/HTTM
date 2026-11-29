@@ -11,6 +11,10 @@ class Settings(BaseSettings):
 
     # URL công khai của backend — dùng để ghép link ảnh sản phẩm / báo cáo
     PUBLIC_BASE_URL: str = "http://127.0.0.1:8000"
+    # URL CDN cho ảnh sản phẩm /images/hm/... (để trống = dùng PUBLIC_BASE_URL)
+    IMAGES_BASE_URL: str = ""
+    # Danh sách origin frontend được phép gọi API (phân tách bằng dấu phẩy)
+    CORS_ORIGINS: str = ""
 
     # Pipeline H&M (data_scientist/hm_pipeline). Để trống = mặc định trong repo.
     HM_RUNS_DIR: str = ""          # mặc định: data_scientist/runs

@@ -504,7 +504,8 @@ class PipelineService:
                     shutil.copyfile(src, PRODUCT_IMAGES_DIR / f"{aid}.jpg")
                 has_image = (PRODUCT_IMAGES_DIR / f"{aid}.jpg").exists()
                 pid = product_id_for(aid)
-                image_url = f"{settings.PUBLIC_BASE_URL}/images/hm/{aid}.jpg" if has_image else None
+                img_prefix = settings.IMAGES_BASE_URL.rstrip("/") or f"{settings.PUBLIC_BASE_URL.rstrip('/')}/images"
+                image_url = f"{img_prefix}/hm/{aid}.jpg" if has_image else None
                 product = existing.get(pid)
                 if product is None:
                     # Sản phẩm mới → lấy toàn bộ thông tin từ catalog H&M

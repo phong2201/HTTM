@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: hub-backend-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: DATABASE_URL
+        value: sqlite:///./recommendation_system.db
+      - key: SECRET_KEY
+        generateValue: true
+      # Cập nhật PUBLIC_BASE_URL nếu Render gán URL khác cho dịch vụ của bạn
+      - key: PUBLIC_BASE_URL
+        value: https://hub-backend-api.onrender.com
+      - key: IMAGES_BASE_URL
+        value: https://hub-media.hub-hcmut.workers.dev
+      - key: CORS_ORIGINS
+        value: https://hub-web.hub-hcmut.workers.dev

@@ -1,0 +1,30 @@
+# Bỏ qua mọi thành phần không cần cho container backend trên Render
+.git/
+.github/
+.agents/
+.vscode/
+.wrangler/
+node_modules/
+front-end/
+data/
+docs/
+format_latex/
+format_latex_vi/
+scripts/
+*.pdf
+*.mp4
+*.zip
+*.log
+
+# Bỏ qua ảnh local (được phục vụ qua Cloudflare CDN / IMAGES_BASE_URL) và cache Python
+data_scientist/images/
+data_scientist/runs/*/images/
+data_scientist/runs/*/images.zip
+data_scientist/runs/*/catalog.csv
+data_scientist/runs/*/recommendations.csv
+data_scientist/runs/_kernel/
+**/__pycache__/
+**/*.pyc
+backend/.env
+backend/.pytest_cache/
+backend/tests/
