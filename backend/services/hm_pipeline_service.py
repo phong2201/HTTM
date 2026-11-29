@@ -509,11 +509,17 @@ class PipelineService:
             for row in csv.DictReader(f):
                 aid = row["article_id"]
                 src = images_src / f"{aid}.jpg"
-                if src.exists():
+                unpacked_from_run = src.exists()
+                if unpacked_from_run:
                     shutil.copyfile(src, PRODUCT_IMAGES_DIR / f"{aid}.jpg")
                 has_image = (PRODUCT_IMAGES_DIR / f"{aid}.jpg").exists()
                 pid = product_id_for(aid)
-                img_prefix = settings.IMAGES_BASE_URL.rstrip("/") or f"{settings.PUBLIC_BASE_URL.rstrip('/')}/images"
+                # Ảnh mới giải nén từ lần chạy Kaggle nằm trực tiếp trên backend (/images/hm/...)
+                # chứ chưa có trên static CDN hub-media, nên trỏ về PUBLIC_BASE_URL để tránh 404.
+                if unpacked_from_run:
+                    img_prefix = f"{settings.PUBLIC_BASE_URL.rstrip('/')}/images"
+                else:
+                    img_prefix = settings.IMAGES_BASE_URL.rstrip("/") or f"{settings.PUBLIC_BASE_URL.rstrip('/')}/images"
                 image_url = f"{img_prefix}/hm/{aid}.jpg" if has_image else None
                 product = existing.get(pid)
                 if product is None:

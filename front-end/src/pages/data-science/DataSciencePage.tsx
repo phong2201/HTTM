@@ -29,6 +29,7 @@ const fromApi = (items: Array<{ file: string; url: string }>) => toFigures(Objec
 export function DataSciencePage() {
   const { lang, tr } = useLanguage();
   const [reports, setReports] = useState({ source: '', original: [] as Figure[], normalized: [] as Figure[] });
+  const [reportsLoading, setReportsLoading] = useState(true);
   const [insights, setInsights] = useState<Insights | null>(null);
 
   useEffect(() => {
@@ -38,7 +39,8 @@ export function DataSciencePage() {
           setReports({ source: data.run_id, original: fromApi(data.original), normalized: fromApi(data.normalized) });
         }
       })
-      .catch(() => undefined); // chưa có run → hiện trạng thái trống
+      .catch(() => undefined) // chưa có run → hiện trạng thái trống
+      .finally(() => setReportsLoading(false));
     apiService.getInsights().then(setInsights).catch(() => setInsights(null));
   }, []);
 
@@ -65,8 +67,8 @@ export function DataSciencePage() {
       />
 
       <div className="mb-8 grid items-start gap-6 lg:grid-cols-2">
-        <FigurePanel icon={Database} title={tr('Original · dữ liệu gốc', 'Original · Raw dataset')} figures={reports.original} />
-        <FigurePanel icon={Sparkles} title={tr('Normalized · sau tiền xử lý', 'Normalized · After preprocessing')} figures={reports.normalized} />
+        <FigurePanel icon={Database} title={tr('Original · dữ liệu gốc', 'Original · Raw dataset')} figures={reports.original} loading={reportsLoading} />
+        <FigurePanel icon={Sparkles} title={tr('Normalized · sau tiền xử lý', 'Normalized · After preprocessing')} figures={reports.normalized} loading={reportsLoading} />
       </div>
 
       {/* Nhận xét do backend ghép từ số liệu của run — không viết tay */}
@@ -99,14 +101,25 @@ export function DataSciencePage() {
   );
 }
 
-function FigurePanel({ icon, title, figures }: { icon: typeof Brain; title: string; figures: Figure[] }) {
+function FigurePanel({ icon, title, figures, loading }: { icon: typeof Brain; title: string; figures: Figure[]; loading: boolean }) {
   const { tr } = useLanguage();
   const [failed, setFailed] = useState<Record<string, boolean>>({});
 
   return (
     <Panel>
-      <PanelTitle icon={icon} aside={<Badge variant="neutral">{figures.length} {tr('hình', figures.length === 1 ? 'chart' : 'charts')}</Badge>}>{title}</PanelTitle>
-      {figures.length === 0 ? (
+      <PanelTitle icon={icon} aside={<Badge variant="neutral">{loading ? '5' : figures.length} {tr('hình', figures.length === 1 ? 'chart' : 'charts')}</Badge>}>{title}</PanelTitle>
+      {loading ? (
+        <div className="space-y-4">
+          {Array.from({ length: 5 }, (_, idx) => (
+            <div key={idx} className="overflow-hidden rounded-xl border border-border/90 bg-card">
+              <div className="h-9 border-b border-border bg-muted/50 px-3.5 py-2">
+                <div className="h-4 w-44 animate-pulse rounded bg-muted" />
+              </div>
+              <div className="aspect-[16/9] w-full animate-pulse bg-muted/30" />
+            </div>
+          ))}
+        </div>
+      ) : figures.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {tr('Chưa có báo cáo — bấm Cấu hình & Train AI để sinh.', 'No report charts yet — click Configure & Train AI to generate.')}
         </p>
