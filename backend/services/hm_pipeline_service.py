@@ -788,10 +788,32 @@ class PipelineService:
         result = {"run_id": run_id, "original": [], "normalized": []}
         if not run_id:
             return result
-        for group in ("original", "normalized"):
-            folder = RUNS_DIR / run_id / "reports" / group
-            for png in sorted(folder.glob("*.png")) if folder.exists() else []:
-                result[group].append({"file": png.name, "url": f"{settings.PUBLIC_BASE_URL}/ai/reports/{run_id}/{group}/{png.name}"})
+
+        def _collect(rid: str) -> dict:
+            out = {"run_id": rid, "original": [], "normalized": []}
+            for group in ("original", "normalized"):
+                folder = RUNS_DIR / rid / "reports" / group
+                for png in sorted(folder.glob("*.png")) if folder.exists() else []:
+                    out[group].append({"file": png.name, "url": f"{settings.PUBLIC_BASE_URL}/ai/reports/{rid}/{group}/{png.name}"})
+            return out
+
+        current = _collect(run_id)
+        if current["original"] or current["normalized"]:
+            return current
+
+        # Sau khi Render restart, run mới nhất chỉ có file JSON (không lưu PNG lên Git) →
+        # fallback về run gần nhất trên đĩa có sẵn thư mục reports/*.png để không bị trống biểu đồ EDA.
+        history = sorted(_read_json(HISTORY_FILE, []), key=lambda r: r.get("created_at") or "", reverse=True)
+        candidates = [r["run_id"] for r in history if r.get("run_id") and r["run_id"] != run_id]
+        if RUNS_DIR.exists():
+            disk_runs = sorted((p.name for p in RUNS_DIR.glob("run_*") if p.is_dir()), reverse=True)
+            for rid in disk_runs:
+                if rid != run_id and rid not in candidates:
+                    candidates.append(rid)
+        for rid in candidates:
+            fallback = _collect(rid)
+            if fallback["original"] or fallback["normalized"]:
+                return fallback
         return result
 
     @staticmethod

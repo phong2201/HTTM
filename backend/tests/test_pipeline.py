@@ -233,3 +233,30 @@ def test_scheduler_khong_chay_lap_neu_runs_json_da_co_hom_nay(monkeypatch, tmp_p
     assert svc.pipeline.state["last_scheduled_date"] == "2026-11-30"
 
 
+def test_eda_reports_fallback_ve_run_co_bieu_do(monkeypatch, tmp_path):
+    import json
+    import services.hm_pipeline_service as svc
+
+    runs_dir = tmp_path / "runs"
+    old_charts = runs_dir / "run_20261117_040154" / "reports" / "original"
+    old_charts.mkdir(parents=True)
+    (old_charts / "01_daily.png").write_bytes(b"\x89PNG\r\n")
+    (runs_dir / "run_20261130_202403").mkdir(parents=True)
+    history_file = runs_dir / "runs.json"
+    history_file.write_text(json.dumps([
+        {"run_id": "run_20261117_040154", "created_at": "2026-11-17T04:01:54+00:00"},
+        {"run_id": "run_20261130_202403", "created_at": "2026-11-30T13:24:03+00:00"},
+    ]), encoding="utf-8")
+
+    monkeypatch.setattr(svc, "RUNS_DIR", runs_dir)
+    monkeypatch.setattr(svc, "HISTORY_FILE", history_file)
+    monkeypatch.setitem(svc.pipeline.state, "active_run_id", None)
+    monkeypatch.setitem(svc.pipeline.state, "pending_run_id", None)
+
+    res = svc.pipeline.eda_reports()
+    assert res["run_id"] == "run_20261117_040154"
+    assert len(res["original"]) == 1
+    assert res["original"][0]["file"] == "01_daily.png"
+
+
+
