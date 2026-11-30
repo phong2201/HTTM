@@ -208,6 +208,28 @@ def test_github_sync_tao_commit_mot_lan_voi_skip_ci(monkeypatch, tmp_path):
         f"data_scientist/runs/{run_id}/summary.json",
     }
     assert "[skip ci]" in calls[3][2]["message"]
+    assert "[skip render]" in calls[3][2]["message"]
     assert run_id in calls[3][2]["message"]
     assert calls[4][2]["sha"] == "sha_commit_new"
+
+
+def test_scheduler_khong_chay_lap_neu_runs_json_da_co_hom_nay(monkeypatch, tmp_path):
+    from datetime import datetime
+    import services.hm_pipeline_service as svc
+
+    history_file = tmp_path / "runs.json"
+    history_file.write_text('[{"run_id": "run_20261130_200141", "created_at": "2026-11-30T13:22:03+00:00"}]', encoding="utf-8")
+    monkeypatch.setattr(svc, "HISTORY_FILE", history_file)
+
+    triggered = []
+    monkeypatch.setattr(svc.pipeline, "trigger", lambda source="schedule": triggered.append(source))
+    monkeypatch.setattr(svc.pipeline, "is_running", lambda: False)
+    monkeypatch.setitem(svc.pipeline.state, "last_scheduled_date", None)
+    monkeypatch.setitem(svc.pipeline.state["config"], "schedule_enabled", True)
+    monkeypatch.setitem(svc.pipeline.state["config"], "schedule_time", "02:00")
+
+    svc.pipeline._scheduler_tick(now=datetime(2026, 11, 30, 20, 25, 0))
+    assert triggered == []
+    assert svc.pipeline.state["last_scheduled_date"] == "2026-11-30"
+
 

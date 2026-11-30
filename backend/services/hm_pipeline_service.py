@@ -896,7 +896,7 @@ class PipelineService:
             new_tree = _gh_api("POST", "/git/trees", {"base_tree": base_tree_sha, "tree": tree_items})
             label = run_id or "state"
             new_commit = _gh_api("POST", "/git/commits", {
-                "message": f"chore(mlops): save {label} run history [skip ci]",
+                "message": f"chore(mlops): save {label} run history [skip ci] [skip render]",
                 "tree": new_tree["sha"],
                 "parents": [head_sha],
             })
@@ -915,16 +915,32 @@ class PipelineService:
         self._scheduler_started = True
         threading.Thread(target=self._scheduler_loop, daemon=True, name="hm-scheduler").start()
 
+    def _has_run_on_date(self, date_iso: str) -> bool:
+        """Kiểm tra runs.json đã có lần chạy nào trong ngày date_iso (YYYY-MM-DD) chưa.
+
+        Giúp tránh kích hoạt chạy bù lặp lại khi backend restart trên ổ đĩa tạm (mất state.json).
+        """
+        prefix = f"run_{date_iso.replace('-', '')}_"
+        return any(
+            str(r.get("run_id") or "").startswith(prefix)
+            or str(r.get("created_at") or "").startswith(date_iso)
+            for r in _read_json(HISTORY_FILE, [])
+        )
+
     def _scheduler_tick(self, now: datetime | None = None):
         cfg = self.state["config"]
         now = now or datetime.now()
         h, m = (int(x) for x in cfg["schedule_time"].split(":"))
         due = now.replace(hour=h, minute=m, second=0, microsecond=0)
         today = now.date().isoformat()
-        # Chỉ chạy trong 1 giờ sau giờ hẹn → mở máy buổi trưa không tự kích hoạt.
         # Kích hoạt khi đến giờ hẹn hoặc chạy bù (catch-up) nếu hôm nay chưa chạy lần nào
         if not (cfg["schedule_enabled"] and now >= due
                 and self.state.get("last_scheduled_date") != today and not self.is_running()):
+            return
+        if self._has_run_on_date(today):
+            with self._lock:
+                self.state["last_scheduled_date"] = today
+                self._save()
             return
         # Kích hoạt trước rồi mới chốt ngày đã chạy, tránh mất lịch cả ngày nếu trigger hoặc log lỗi
         self.trigger(source="schedule")
