@@ -20,6 +20,8 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -51,17 +53,17 @@ DEFAULT_CONFIG = {
     "schedule_enabled": True,
     "schedule_time": "02:00",
     "runner": "kaggle",          # "kaggle" | "local"
-    "subset": "sample",          # "sample" | "full"
-    "customer_frac": 0.1,
+    "subset": "full",            # "sample" | "full"
+    "customer_frac": 1.0,
     "top_n": 12,
-    "weeks": 4,
-    "train_weeks": 3,
-    "candidates_per_customer": 30,
+    "weeks": 16,
+    "train_weeks": 6,
+    "candidates_per_customer": 100,
     "neg_pos_ratio": 5,
     "n_estimators": 200,
     "max_depth": 12,
     "min_samples_leaf": 5,
-    "catalog_size": 2000,        # số sản phẩm bán chạy tuần cuối đưa lên web (cộng thêm các món được gợi ý)
+    "catalog_size": 10000,       # số sản phẩm bán chạy tuần cuối đưa lên web (cộng thêm các món được gợi ý)
 }
 PIPELINE_KEYS = ["runner", "subset", "customer_frac", "weeks", "train_weeks", "candidates_per_customer", "neg_pos_ratio",
                  "n_estimators", "max_depth", "min_samples_leaf", "top_n", "catalog_size"]
@@ -104,8 +106,11 @@ class PipelineService:
         self._scheduler_started = False
         RUNS_DIR.mkdir(parents=True, exist_ok=True)
         state = _read_json(STATE_FILE, {})
+        loaded_cfg = {**DEFAULT_CONFIG, **state.get("config", {})}
+        if loaded_cfg.get("subset") == "full":
+            loaded_cfg["customer_frac"] = 1.0
         self.state = {
-            "config": {**DEFAULT_CONFIG, **state.get("config", {})},
+            "config": loaded_cfg,
             "current": state.get("current"),
             "active_run_id": state.get("active_run_id"),
             "pending_run_id": state.get("pending_run_id"),
@@ -143,6 +148,8 @@ class PipelineService:
             merged = {**self.state["config"], **{k: v for k, v in config.items() if k in DEFAULT_CONFIG}}
             if merged["runner"] not in ("kaggle", "local") or merged["subset"] not in ("sample", "full"):
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "runner/subset không hợp lệ")
+            if merged["subset"] == "full":
+                merged["customer_frac"] = 1.0
             self.state["config"] = merged
             self._save()
             return dict(merged)
@@ -458,6 +465,7 @@ class PipelineService:
                     self._save()
                 self._update_current(state="done", completed_steps=5, current_step="Chờ quyết định ghi đè",
                                      finished_at=datetime.now().isoformat())
+                self._sync_run_to_github(run_id)
                 return {"message": f"{run_id} kém hơn baseline — chưa ghi Recommendations", "written": False}
 
             self._update_current(completed_steps=5, current_step="Ghi bảng Recommendations")
@@ -469,6 +477,7 @@ class PipelineService:
             self._set_history_status(run_id, "written")
             self._update_current(state="done", completed_steps=TOTAL_STEPS, current_step=None,
                                  finished_at=datetime.now().isoformat())
+            self._sync_run_to_github(run_id)
             return {"message": f"Đã ghi {counts['recommendations']} gợi ý cho {counts['users']} tài khoản", "written": True, **counts}
 
     def _write_to_db(self, run_id: str, run_dir: Path) -> dict:
@@ -820,6 +829,83 @@ class PipelineService:
             return [r[0] for r in rows]
         finally:
             db.close()
+
+    # ------------------------------------------------------------ đồng bộ lịch sử lên GitHub
+
+    def _sync_run_to_github(self, run_id: str | None = None) -> bool:
+        """Tự động commit các file JSON lịch sử/metrics của run mới lên GitHub (1 commit, kèm [skip ci]).
+
+        Chỉ đẩy đúng các file JSON nhỏ được .gitignore cho phép (runs.json, summary.json,
+        error_analysis.json, insights.json), không đẩy state.json hay CSV/ZIP/ảnh nặng.
+        Khi không cấu hình GITHUB_TOKEN sẽ bỏ qua lặng lẽ.
+        """
+        token = (settings.GITHUB_TOKEN or os.getenv("GITHUB_TOKEN", "")).strip()
+        repo = (settings.GITHUB_REPO or os.getenv("GITHUB_REPO", "")).strip()
+        branch = (settings.GITHUB_BRANCH or os.getenv("GITHUB_BRANCH", "main")).strip() or "main"
+        if not token or not repo:
+            return False
+
+        files: list[tuple[str, Path]] = []
+        if HISTORY_FILE.exists():
+            files.append(("data_scientist/runs/runs.json", HISTORY_FILE))
+        if run_id:
+            run_dir = RUNS_DIR / run_id
+            for name in ("summary.json", "error_analysis.json", "insights.json"):
+                path = run_dir / name
+                if path.exists():
+                    files.append((f"data_scientist/runs/{run_id}/{name}", path))
+        if not files:
+            return False
+
+        def _gh_api(method: str, endpoint: str, payload: dict | None = None) -> dict:
+            url = f"https://api.github.com/repos/{repo}{endpoint}"
+            data = json.dumps(payload).encode("utf-8") if payload is not None else None
+            headers = {
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+                "User-Agent": "HUB-MLOps-Sync",
+            }
+            if data is not None:
+                headers["Content-Type"] = "application/json"
+            req = urllib.request.Request(url, data=data, headers=headers, method=method)
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+
+        def _log(msg: str) -> None:
+            try:
+                print(msg, flush=True)
+            except UnicodeEncodeError:
+                print(msg.encode("ascii", "replace").decode("ascii"), flush=True)
+
+        try:
+            ref = _gh_api("GET", f"/git/ref/heads/{branch}")
+            head_sha = ref["object"]["sha"]
+            base_commit = _gh_api("GET", f"/git/commits/{head_sha}")
+            base_tree_sha = base_commit["tree"]["sha"]
+
+            tree_items = [
+                {
+                    "path": repo_path,
+                    "mode": "100644",
+                    "type": "blob",
+                    "content": local_path.read_text(encoding="utf-8"),
+                }
+                for repo_path, local_path in files
+            ]
+            new_tree = _gh_api("POST", "/git/trees", {"base_tree": base_tree_sha, "tree": tree_items})
+            label = run_id or "state"
+            new_commit = _gh_api("POST", "/git/commits", {
+                "message": f"chore(mlops): save {label} run history [skip ci]",
+                "tree": new_tree["sha"],
+                "parents": [head_sha],
+            })
+            _gh_api("PATCH", f"/git/refs/heads/{branch}", {"sha": new_commit["sha"]})
+            _log(f"[hm-github-sync] Đã lưu {label} ({len(files)} file) lên {repo}@{branch} ({new_commit['sha'][:7]})")
+            return True
+        except Exception as exc:  # noqa: BLE001
+            _log(f"[hm-github-sync] Lỗi đồng bộ GitHub: {exc}")
+            return False
 
     # ------------------------------------------------------------ hẹn giờ
 

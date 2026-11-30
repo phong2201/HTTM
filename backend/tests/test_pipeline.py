@@ -123,3 +123,91 @@ def test_don_tren_web_giu_khoang_cach_thoi_gian(tmp_path):
     assert len(app) == 3                                            # quantity 2 → 2 dòng
     assert set(app["t_dat"]) == {end - pd.Timedelta(days=1), end - pd.Timedelta(days=11)}
     assert len(hp.load_linked_customers(f)) == 1
+
+
+# ---------------------------------------------------------------- đồng bộ lịch sử lên GitHub
+
+def test_github_sync_bo_qua_khi_khong_co_token(monkeypatch):
+    import services.hm_pipeline_service as svc
+
+    monkeypatch.setattr(svc.settings, "GITHUB_TOKEN", "")
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    called = False
+
+    def _fail_urlopen(*args, **kwargs):
+        nonlocal called
+        called = True
+        raise AssertionError("Không được gọi HTTP khi chưa cấu hình GITHUB_TOKEN")
+
+    monkeypatch.setattr(svc.urllib.request, "urlopen", _fail_urlopen)
+    assert svc.pipeline._sync_run_to_github("run_khong_token") is False
+    assert called is False
+
+
+def test_github_sync_tao_commit_mot_lan_voi_skip_ci(monkeypatch, tmp_path):
+    import json
+    import services.hm_pipeline_service as svc
+
+    runs_dir = tmp_path / "runs"
+    run_id = "run_20261130_999999"
+    run_dir = runs_dir / run_id
+    run_dir.mkdir(parents=True)
+    history_file = runs_dir / "runs.json"
+    state_file = runs_dir / "state.json"
+
+    history_file.write_text('[{"run_id": "run_20261130_999999"}]', encoding="utf-8")
+    state_file.write_text('{"active_run_id": "run_20261130_999999"}', encoding="utf-8")
+    (run_dir / "summary.json").write_text('{"run_id": "run_20261130_999999"}', encoding="utf-8")
+    (run_dir / "recommendations.csv").write_text("customer_id,article_id\nc1,100\n", encoding="utf-8")
+
+    monkeypatch.setattr(svc, "RUNS_DIR", runs_dir)
+    monkeypatch.setattr(svc, "HISTORY_FILE", history_file)
+    monkeypatch.setattr(svc, "STATE_FILE", state_file)
+    monkeypatch.setattr(svc.settings, "GITHUB_TOKEN", "ghp_test_token")
+    monkeypatch.setattr(svc.settings, "GITHUB_REPO", "phong2201/HTTM")
+    monkeypatch.setattr(svc.settings, "GITHUB_BRANCH", "main")
+
+    calls = []
+
+    class _FakeResp:
+        def __init__(self, body: dict):
+            self._raw = json.dumps(body).encode("utf-8")
+
+        def read(self):
+            return self._raw
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def _fake_urlopen(req, timeout=20):
+        payload = json.loads(req.data.decode("utf-8")) if req.data else None
+        calls.append((req.get_method(), req.full_url, payload))
+        if req.full_url.endswith("/git/ref/heads/main"):
+            return _FakeResp({"object": {"sha": "sha_head_1"}})
+        if req.full_url.endswith("/git/commits/sha_head_1"):
+            return _FakeResp({"tree": {"sha": "sha_tree_base"}})
+        if req.full_url.endswith("/git/trees"):
+            return _FakeResp({"sha": "sha_tree_new"})
+        if req.full_url.endswith("/git/commits"):
+            return _FakeResp({"sha": "sha_commit_new"})
+        if req.full_url.endswith("/git/refs/heads/main"):
+            return _FakeResp({"ref": "refs/heads/main"})
+        raise AssertionError(f"Endpoint bất ngờ: {req.full_url}")
+
+    monkeypatch.setattr(svc.urllib.request, "urlopen", _fake_urlopen)
+
+    assert svc.pipeline._sync_run_to_github(run_id) is True
+    assert [m for m, _, _ in calls] == ["GET", "GET", "POST", "POST", "PATCH"]
+
+    tree_paths = {item["path"] for item in calls[2][2]["tree"]}
+    assert tree_paths == {
+        "data_scientist/runs/runs.json",
+        f"data_scientist/runs/{run_id}/summary.json",
+    }
+    assert "[skip ci]" in calls[3][2]["message"]
+    assert run_id in calls[3][2]["message"]
+    assert calls[4][2]["sha"] == "sha_commit_new"
+

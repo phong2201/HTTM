@@ -27,17 +27,17 @@ const DEFAULT_CONFIG: TrainingConfig = {
   schedule_enabled: true,
   schedule_time: '02:00',
   runner: 'kaggle',
-  subset: 'sample',
-  customer_frac: 0.1,
+  subset: 'full',
+  customer_frac: 1,
   top_n: 12,
-  weeks: 4,
-  train_weeks: 3,
-  candidates_per_customer: 50,
+  weeks: 16,
+  train_weeks: 6,
+  candidates_per_customer: 100,
   neg_pos_ratio: 5,
   n_estimators: 200,
   max_depth: 12,
   min_samples_leaf: 5,
-  catalog_size: 2000,
+  catalog_size: 10000,
 };
 
 const STATE_LABELS: Record<string, { vi: string; en: string }> = {
@@ -187,13 +187,33 @@ export function TrainingSchedulePage() {
                 </NativeSelect>
               </Field>
               <Field label={tr('Dữ liệu', 'Subset')} htmlFor="subset">
-                <NativeSelect id="subset" value={config.subset} onChange={(e) => setConfig((prev) => ({ ...prev, subset: e.target.value as TrainingConfig['subset'] }))}>
+                <NativeSelect
+                  id="subset"
+                  value={config.subset}
+                  onChange={(e) => {
+                    const nextSubset = e.target.value as TrainingConfig['subset'];
+                    setConfig((prev) => ({
+                      ...prev,
+                      subset: nextSubset,
+                      customer_frac: nextSubset === 'full' ? 1 : (prev.customer_frac >= 1 ? 0.1 : prev.customer_frac),
+                    }));
+                  }}
+                >
                   <option value="sample">{tr('Lấy mẫu khách', 'Sample customers')}</option>
                   <option value="full">{tr('Toàn bộ khách', 'Full customers')}</option>
                 </NativeSelect>
               </Field>
               <Field label={tr('Tỉ lệ mẫu (0–1)', 'Sample ratio (0–1)')} htmlFor="customer_frac">
-                <Input id="customer_frac" type="number" min={0.01} max={1} step={0.01} disabled={config.subset === 'full'} value={config.customer_frac} onChange={(e) => setNumber('customer_frac', e.target.value)} />
+                <Input
+                  id="customer_frac"
+                  type="number"
+                  min={0.01}
+                  max={1}
+                  step={0.01}
+                  disabled={config.subset === 'full'}
+                  value={config.subset === 'full' ? 1 : config.customer_frac}
+                  onChange={(e) => setNumber('customer_frac', e.target.value)}
+                />
               </Field>
             </div>
             <p className="mt-3 text-[13px] text-muted-foreground">

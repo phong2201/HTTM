@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     HM_RUNS_DIR: str = ""          # mặc định: data_scientist/runs
     HM_DATA_DIR: str = ""          # mặc định: data/hm (chỉ cần khi chạy local)
     KAGGLE_KERNEL_SLUG: str = ""   # mặc định: <username trong kaggle.json>/hub-rf-pipeline
+    # Tự động đẩy lịch sử run (JSON nhỏ) lên GitHub sau khi train xong trên Render (để trống = tắt)
+    GITHUB_TOKEN: str = ""
+    GITHUB_REPO: str = "phong2201/HTTM"
+    GITHUB_BRANCH: str = "main"
     # Giá H&M là giá đã chuẩn hóa (vd 0.0253). Quy đổi ước lượng sang VND: giá × hệ số, làm tròn nghìn.
     # 20.000.000 → trung vị ~506.000₫, 80% sản phẩm trong khoảng ~260.000–1.150.000₫.
     HM_PRICE_TO_VND: float = 20_000_000
