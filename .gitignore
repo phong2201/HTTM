@@ -283,6 +283,7 @@ scripts/patches/
 
 # Video, audio & code quay/dựng video
 *.mp4
+!Video_demo.mp4
 *.mp3
 *.wav
 *.webm

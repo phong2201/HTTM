@@ -1,0 +1,175 @@
+1
+00:00:07,350 --> 00:00:12,321
+Chào mừng Thầy Nguyễn Minh Tâm và các bạn đến với bản demo hệ thống HUB,
+
+2
+00:00:12,321 --> 00:00:17,500
+đồ án môn Hệ thống Thông minh (CO3041) tại Trường Đại học Bách Khoa TP.HCM.
+
+3
+00:00:19,060 --> 00:00:22,400
+Trước tiên là màn hình đăng ký tài khoản mới cho người mua.
+
+4
+00:00:22,400 --> 00:00:25,967
+Khách nhập tên đăng nhập, email, mật khẩu, giới tính và độ tuổi
+
+5
+00:00:25,967 --> 00:00:29,930
+để hệ thống gợi ý theo nhóm tuổi ngay cả khi chưa có lịch sử mua hàng.
+
+6
+00:00:31,500 --> 00:00:37,374
+Trên màn hình đăng nhập hợp nhất, cả ba vai trò đều dùng chung một biểu mẫu kèm linh vật HUB.
+
+7
+00:00:37,374 --> 00:00:42,490
+Đăng nhập tài khoản buyer_demo sẽ xác thực bằng JWT và chuyển thẳng vào cửa hàng.
+
+8
+00:00:43,290 --> 00:00:47,304
+Đây là trang chủ người mua với banner thương hiệu màu đỏ đặc trưng.
+
+9
+00:00:47,304 --> 00:00:51,856
+Kéo xuống là mục gợi ý Top-12 cá nhân hóa do mô hình Random Forest xếp hạng,
+
+10
+00:00:51,856 --> 00:00:55,750
+tiếp theo là sản phẩm bán chạy tuần và 5 danh mục thời trang H&M.
+
+11
+00:00:59,340 --> 00:01:03,198
+Tại trang danh mục sản phẩm, khách hàng tìm kiếm theo từ khóa,
+
+12
+00:01:03,198 --> 00:01:08,302
+lọc theo ngành hàng, nhóm sản phẩm, màu sắc và sắp xếp theo bán chạy hoặc giá VND,
+
+13
+00:01:08,302 --> 00:01:12,160
+tất cả truy vấn lọc và phân trang đều chạy trực tiếp trên SQL.
+
+14
+00:01:13,630 --> 00:01:18,526
+Mở trang chi tiết sản phẩm sẽ tự động ghi nhận sự kiện xem hàng (VIEWED).
+
+15
+00:01:18,526 --> 00:01:24,360
+Người mua xem đầy đủ thuộc tính, lưu yêu thích (+3.0), chấm sao và thêm vào giỏ (+2.5).
+
+16
+00:01:25,170 --> 00:01:30,461
+Ngăn kéo giỏ hàng cập nhật số lượng và tổng tiền ngay lập tức mà không giữ kho sớm.
+
+17
+00:01:30,461 --> 00:01:36,070
+Tiếp đến là trang Yêu thích giúp khách xem lại các sản phẩm đã lưu trước khi thanh toán.
+
+18
+00:01:37,880 --> 00:01:42,519
+Tại trang thanh toán, khách điền thông tin giao nhận và bấm đặt hàng.
+
+19
+00:01:42,519 --> 00:01:49,040
+Backend trừ tồn kho nguyên tử kèm khóa chống đặt trùng, rồi hiển thị ngay trong Lịch sử đơn hàng.
+
+20
+00:01:51,160 --> 00:01:56,404
+Quay lại trang chủ ngay sau khi mua hàng, lớp Session Re-Ranking lập tức ẩn món vừa mua
+
+21
+00:01:56,404 --> 00:02:02,010
+và đẩy các sản phẩm cùng thiết kế, cùng nhóm lên đầu Top-12 theo bán rã 3 ngày (P95 93.2 ms).
+
+22
+00:02:04,770 --> 00:02:09,522
+Bây giờ ta đăng nhập tài khoản Data Scientist để vào thẳng không gian EDA Studio.
+
+23
+00:02:09,522 --> 00:02:14,567
+Trang này hiển thị phân phối gốc và sau tiền xử lý trên 31,79 triệu giao dịch H&M thật
+
+24
+00:02:14,567 --> 00:02:18,380
+kèm các thẻ nhận xét xu hướng bán hàng tự động của tuần gần nhất.
+
+25
+00:02:20,300 --> 00:02:26,863
+Tại trang Model Metrics, Random Forest 200 cây đạt MAP@12 là 0.0311 trên Val và 0.0319 trên Test,
+
+26
+00:02:26,863 --> 00:02:30,313
+vượt +25,5% so với baseline mua lại gần nhất (BL2),
+
+27
+00:02:30,313 --> 00:02:35,320
+và được theo dõi tiến hóa xuyên suốt qua lịch sử các phiên bản huấn luyện.
+
+28
+00:02:37,860 --> 00:02:43,624
+Bên dưới là Nhật ký hoạt động Web thực tế, tách biệt hoàn toàn với tập lịch sử H&M 2018–2020.
+
+29
+00:02:43,624 --> 00:02:48,335
+Bấm vào bất kỳ dòng tương tác nào sẽ mở ngăn kéo giải thích XAI ở cạnh phải,
+
+30
+00:02:48,335 --> 00:02:52,860
+phân rã chi tiết điểm nền Random Forest và từng mức điểm cộng theo phiên.
+
+31
+00:02:54,650 --> 00:03:00,934
+Tại trang Phân tích lỗi, Data Scientist đánh giá hiệu năng theo lịch sử khách và nhóm sản phẩm,
+
+32
+00:03:00,934 --> 00:03:04,241
+xem độ quan trọng Gini của cả 32 đặc trưng đầu vào
+
+33
+00:03:04,241 --> 00:03:08,210
+và kiểm chứng trần thu hồi ứng viên Giai đoạn 1 ở mức 9,43%.
+
+34
+00:03:09,980 --> 00:03:15,508
+Ở trang Lịch chạy, Data Scientist tinh chỉnh số cây, độ sâu và chọn môi trường Kaggle hoặc Local,
+
+35
+00:03:15,508 --> 00:03:19,098
+kích hoạt huấn luyện tay hoặc lịch tự động 02:00 sáng hằng ngày
+
+36
+00:03:19,098 --> 00:03:22,460
+với Cổng an toàn Baseline tự động chặn các mô hình yếu hơn.
+
+37
+00:03:27,200 --> 00:03:32,687
+Cuối cùng, đăng nhập tài khoản quản trị viên sẽ mở khu vực vận hành cửa hàng.
+
+38
+00:03:32,687 --> 00:03:37,247
+Bảng doanh thu thống kê doanh số ngày, tháng, năm (loại đơn hủy)
+
+39
+00:03:37,247 --> 00:03:41,380
+cùng Top-5 sản phẩm bán chạy, tự động làm mới mỗi 30 giây.
+
+40
+00:03:43,340 --> 00:03:46,943
+Tại Trung tâm quản trị Admin, quản trị viên phân quyền người dùng,
+
+41
+00:03:46,943 --> 00:03:51,692
+chuyển sang tab Products để sửa giá hoặc ẩn mềm sản phẩm mà vẫn giữ nguyên lịch sử đơn,
+
+42
+00:03:51,692 --> 00:03:54,640
+và xử lý trạng thái đơn hàng trực tiếp tại tab Orders.
+
+43
+00:03:55,450 --> 00:04:01,762
+Đó là toàn bộ quy trình vận hành hệ thống HUB qua đủ 3 vai trò, xác minh bởi 44 kiểm thử tự động.
+
+44
+00:04:01,762 --> 00:04:04,040
+Cảm ơn Thầy và các bạn đã theo dõi!
