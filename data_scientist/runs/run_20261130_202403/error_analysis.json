@@ -1,0 +1,192 @@
+{
+  "by_customer": [
+    {
+      "segment": "cold start",
+      "customers": 15967,
+      "map12": 0.00942211523002122,
+      "recall12": 0.02678813850361356
+    },
+    {
+      "segment": "1–2 giao dịch",
+      "customers": 6586,
+      "map12": 0.04145061247589337,
+      "recall12": 0.0706232293847958
+    },
+    {
+      "segment": "3–10 giao dịch",
+      "customers": 22556,
+      "map12": 0.03655328747862823,
+      "recall12": 0.07370562848578337
+    },
+    {
+      "segment": ">10 giao dịch",
+      "customers": 26910,
+      "map12": 0.03675749935412817,
+      "recall12": 0.07631518747426055
+    }
+  ],
+  "by_product_group": [
+    {
+      "product_group_name": "Garment Upper body",
+      "purchases": 110928,
+      "precision12": 0.011714033329757342,
+      "recall12": 0.046264243473243906
+    },
+    {
+      "product_group_name": "Garment Lower body",
+      "purchases": 50056,
+      "precision12": 0.012443148218669986,
+      "recall12": 0.08029007511587022
+    },
+    {
+      "product_group_name": "Garment Full body",
+      "purchases": 19038,
+      "precision12": 0.019467290424809477,
+      "recall12": 0.027103687362117868
+    },
+    {
+      "product_group_name": "Underwear",
+      "purchases": 17114,
+      "precision12": 0.018273881008796133,
+      "recall12": 0.03289704335631646
+    },
+    {
+      "product_group_name": "Accessories",
+      "purchases": 11477,
+      "precision12": 0.012728418399495903,
+      "recall12": 0.008800209113879933
+    },
+    {
+      "product_group_name": "Socks & Tights",
+      "purchases": 5368,
+      "precision12": 0.017978620019436346,
+      "recall12": 0.027570789865871834
+    },
+    {
+      "product_group_name": "Shoes",
+      "purchases": 4131,
+      "precision12": 0.03267211201866978,
+      "recall12": 0.0271120793996611
+    },
+    {
+      "product_group_name": "Swimwear",
+      "purchases": 3400,
+      "precision12": 0.01590282995241673,
+      "recall12": 0.03735294117647059
+    },
+    {
+      "product_group_name": "Unknown",
+      "purchases": 3171,
+      "precision12": 0.011918014537358392,
+      "recall12": 0.05739514348785872
+    },
+    {
+      "product_group_name": "Nightwear",
+      "purchases": 2942,
+      "precision12": 0.029454545454545455,
+      "recall12": 0.027532290958531613
+    },
+    {
+      "product_group_name": "Bags",
+      "purchases": 163,
+      "precision12": 0.0,
+      "recall12": 0.0
+    },
+    {
+      "product_group_name": "Items",
+      "purchases": 115,
+      "precision12": 0.00980392156862745,
+      "recall12": 0.008695652173913044
+    },
+    {
+      "product_group_name": "Garment and Shoe care",
+      "purchases": 2,
+      "precision12": 0.0,
+      "recall12": 0.0
+    },
+    {
+      "product_group_name": "Stationery",
+      "purchases": 2,
+      "precision12": 0.0,
+      "recall12": 0.0
+    },
+    {
+      "product_group_name": "Fun",
+      "purchases": 1,
+      "precision12": null,
+      "recall12": 0.0
+    },
+    {
+      "product_group_name": "Cosmetic",
+      "purchases": 1,
+      "precision12": null,
+      "recall12": 0.0
+    },
+    {
+      "product_group_name": "Underwear/nightwear",
+      "purchases": 1,
+      "precision12": null,
+      "recall12": 0.0
+    }
+  ],
+  "feature_importance": [
+    {
+      "feature": "ca_days_since",
+      "importance": 0.19677762724393308
+    },
+    {
+      "feature": "a_cnt_1w",
+      "importance": 0.1242156068348596
+    },
+    {
+      "feature": "c_code_cnt",
+      "importance": 0.09263876466195865
+    },
+    {
+      "feature": "src_samecode",
+      "importance": 0.06262668088584818
+    },
+    {
+      "feature": "ca_cnt",
+      "importance": 0.05658529977010485
+    },
+    {
+      "feature": "c_days_since_last",
+      "importance": 0.05513306167581006
+    },
+    {
+      "feature": "a_days_since_first",
+      "importance": 0.04682941489899706
+    },
+    {
+      "feature": "src_repurchase",
+      "importance": 0.040289642143377734
+    }
+  ],
+  "candidate_recall": [
+    {
+      "source": "Mua lại",
+      "recall": 0.02812513711552806
+    },
+    {
+      "source": "Bán chạy tuần",
+      "recall": 0.024847527532798033
+    },
+    {
+      "source": "Cùng product_code",
+      "recall": 0.04200342240358036
+    },
+    {
+      "source": "Co-purchase",
+      "recall": 0.0537361239085604
+    },
+    {
+      "source": "Bán chạy theo tuổi",
+      "recall": 0.027695142819534026
+    },
+    {
+      "source": "Tất cả nguồn",
+      "recall": 0.0943442586986091
+    }
+  ]
+}
