@@ -99,8 +99,8 @@
     "status": "written"
   },
   {
-    "run_id": "run_20261201_132046",
-    "created_at": "2026-12-01T06:39:17.613243+00:00",
+    "run_id": "run_20261208_053240",
+    "created_at": "2026-12-07T22:51:11.303452+00:00",
     "subset": "full · kaggle",
     "n_estimators": 200,
     "max_depth": 12,
